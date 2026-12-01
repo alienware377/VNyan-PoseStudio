@@ -96,6 +96,11 @@ namespace PoseStudio
         public const string VRM_CLIP = "@VRM";
         [JsonIgnore] public bool IsClip { get { return mesh == VRM_CLIP; } }
 
+        // A Material Studio look (named in `shape`): its weight fades the look in. Stored here so
+        // looks get weights, keyframes and triggers the same way shapes do.
+        public const string LOOK = "@LOOK";
+        [JsonIgnore] public bool IsLook { get { return mesh == LOOK; } }
+
         public string mesh;          // SkinnedMeshRenderer name (empty = search every mesh)
         public string shape;         // blendshape name
         public float weight = 100f;  // 0..100 target weight at full strength
@@ -126,6 +131,13 @@ namespace PoseStudio
         public float seconds = 0.5f;              // seconds from this keyframe to the next (3-decimal)
         public string ease = "linear";            // easing INTO the next key: linear|smooth|in|out
         public List<KeyframeChannel> channels = new List<KeyframeChannel>();
+
+        // Meshes that show or hide from this key on, and whether the loop goes back to this key
+        // instead of the first (see PoseKeyVis.cs). Left out of the file when unused.
+        public List<MeshVis> vis = null;
+        public bool loopStart = false;
+        public bool ShouldSerializevis() { return vis != null && vis.Count > 0; }
+        public bool ShouldSerializeloopStart() { return loopStart; }
     }
 
     // Helpers for building/finding keyframe channels by a stable string id. Kept C#5-safe
@@ -202,6 +214,21 @@ namespace PoseStudio
                 outList.Add(c);
             }
             return outList;
+        }
+
+        public static List<MeshVis> CloneVis(List<MeshVis> src)
+        {
+            if (src == null || src.Count == 0) return null;
+            List<MeshVis> l = new List<MeshVis>();
+            for (int i = 0; i < src.Count; i++)
+            {
+                if (src[i] == null) continue;
+                MeshVis v = new MeshVis();
+                v.mesh = src[i].mesh;
+                v.state = src[i].state;
+                l.Add(v);
+            }
+            return l;
         }
 
         static float[] Copy3(float[] src, float fallback)
@@ -325,6 +352,31 @@ namespace PoseStudio
         // bones, fingers/toes excluded). Only one item should carry this flag.
         public bool idleAnim = false;
 
+        // ----- Follow-up (see PoseFollow.cs) -----
+        // Name of the item that starts when this one is switched off ("" = none), and whether an
+        // animation stops on its last key and switches itself off. Left out of the file when unused.
+        public string offPlay = "";
+        public bool playOnce = false;
+        public bool ShouldSerializeoffPlay() { return !string.IsNullOrEmpty(offPlay); }
+        public bool ShouldSerializeplayOnce() { return playOnce; }
+
+        // ----- Turn on with (see PoseRule.cs) -----
+        // Names of other items. While all of them are on this one is on too, as strong as the
+        // weakest of them ("min") or as all of them multiplied ("product"). Never changes `active`.
+        public List<string> onWith = null;
+        public string onWithMode = "min";
+        public bool ShouldSerializeonWith() { return HasRule(); }
+        public bool ShouldSerializeonWithMode() { return HasRule(); }
+        public bool HasRule() { return onWith != null && onWith.Count > 0; }
+        public bool RuleMultiplies() { return onWithMode != null && onWithMode.Trim().ToLowerInvariant() == "product"; }
+
+        [JsonIgnore] public int seenActive;                 // 0 not seen yet, 1 off, 2 on
+        [JsonIgnore] public bool endedByItself;
+        [JsonIgnore] public int impFrame;                   // the frame its important meshes were last handled
+        [JsonIgnore] public PoseItem followOf;              // the item whose switching off started this one
+        [JsonIgnore] public List<string> followChain;       // what led here
+        [JsonIgnore] public List<PoseItem> followSwitched;  // what its start switched off
+
         // ----- Keyframe timeline -----
         // When enabled (animation items only), the item's strength follows a custom
         // timeline of many keyframes instead of the sine/triangle/pulse wave. Each
@@ -371,14 +423,37 @@ namespace PoseStudio
         // turns off. Useful for swapping/removing clothing or accessories with a toggle/anim.
         public List<string> hideMeshes = new List<string>();
 
+        // Meshes this item shows or hides, also switched by its keyframes.
+        public List<MeshVis> visMeshes = null;
+        public bool ShouldSerializevisMeshes() { return visMeshes != null && visMeshes.Count > 0; }
+
+        // Animations only: meshes it needs to be seen. Turning it on turns off the toggles that
+        // hide them (see PoseImportant.cs). Left out of the file when unused.
+        public List<string> importantMeshes = null;
+        public bool ShouldSerializeimportantMeshes() { return importantMeshes != null && importantMeshes.Count > 0; }
+
         // ----- Inverse kinematics -----
         // 2-bone IK goals (feet/hands) applied after FK each frame while this item is active.
         public List<IKGoal> ikGoals = new List<IKGoal>();
+    }
+
+    // A folder in the item list. Members are item names, so reordering never shifts a group; a
+    // pose can be in several. Groups only sort the list, they never change how a pose plays.
+    public class PoseGroup
+    {
+        public string name = "group";
+        public List<string> members = new List<string>();
     }
 
     public class PoseConfig
     {
         public PoseSettings settings = new PoseSettings();
         public List<PoseItem> items = new List<PoseItem>();
+        public List<PoseGroup> groups = new List<PoseGroup>();
+
+        // Sets of poses of which only one stays on (see PoseSwitch.cs). Left out of the file
+        // while there are none, so a config that does not use them is written as before.
+        public List<PoseSwitchSet> switchSets = new List<PoseSwitchSet>();
+        public bool ShouldSerializeswitchSets() { return switchSets != null && switchSets.Count > 0; }
     }
 }

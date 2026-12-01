@@ -367,7 +367,7 @@ if ($installed.Count -gt 0) {
     Write-Host ("Done! Installed: " + ($installed -join ", ")) -ForegroundColor Cyan
     Write-Host "Start VNyan and open the Plugins window."
     Write-Host "(Settings > Misc > Allow Third Party Plugins must be on, or the list stays empty.)"
-    Write-Host "Docs: https://github.com/alienware377/VNyan-PhysBones-BreastPhysics-PoseStudio"
+    Write-Host "Docs: https://github.com/alienware377/VNyan-PoseStudio"
 } else {
     Write-Host "Nothing installed." -ForegroundColor Yellow
 }

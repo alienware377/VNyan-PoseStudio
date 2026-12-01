@@ -136,6 +136,7 @@ namespace PoseStudio
                 PluginChrome.HideOtherClose(wrt, "Button_TLClose");
             }
 
+            plugin.StyleExtra(window);
             wired = true;
             window.SetActive(false);
         }
@@ -549,7 +550,7 @@ namespace PoseStudio
             float segLen = Mathf.Max(0.01f, ks[a].seconds);
             float into = Mathf.Clamp(t - ta, MIN_SEG, segLen - MIN_SEG);
             float u = into / segLen;
-            int b = (a + 1) % ks.Count;
+            int b = a + 1 < ks.Count ? a + 1 : PoseApplier.LoopStart(ks);
 
             PoseKeyframe nk = new PoseKeyframe();
             nk.seconds = segLen - into;
@@ -844,6 +845,7 @@ namespace PoseStudio
             PoseKeyframe k = new PoseKeyframe();
             k.seconds = src.seconds;
             k.ease = src.ease;
+            k.vis = KeyChannels.CloneVis(src.vis);
             k.channels = new List<KeyframeChannel>();
             if (src.channels != null)
                 for (int i = 0; i < src.channels.Count; i++)

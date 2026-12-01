@@ -10,7 +10,7 @@ namespace PoseStudio
     // written its pose). Bone offsets are layered additively on top of the captured rest
     // pose; blendshape weights are added on top of their captured base. When an item fades
     // fully out, the affected bone/shape is released so the avatar's own animation resumes.
-    public class PoseApplier
+    public partial class PoseApplier
     {
         const float EPS = 0.0005f;
 
@@ -24,6 +24,12 @@ namespace PoseStudio
             public float env;     // eased 0..1 toward (active ? 1 : 0), or blendshape-driven
             public float phase;   // animation phase 0..1 (wave) or elapsed seconds (keyframes)
             public float amount;  // final applied strength this frame
+            public bool held;     // standing still while another item takes over
+            public bool ended;    // a one-shot that reached its last key
+            public float rule;    // strength given by its "turn on with" items, on top of env
+            public List<ItemRT> conds;  // those items, null without a working rule
+            public List<Renderer> unhide;   // meshes this item has been told to let go of (important meshes)
+            public int impState;        // an animation that comes on by rule or blendshape: 0 unknown, 1 off, 2 on
 
             // Keyframe-timeline state (when item.useKeyframes): which two keyframes we are
             // currently between (kfA -> kfB) and how far through (kfU 0..1). Each bind reads
@@ -256,14 +262,34 @@ namespace PoseStudio
         {
             public Renderer r;
             public bool baseEnabled;
-            public bool hidden;
+            public int state;          // 0 left alone, 1 hidden, 2 shown
+            public bool byVis;         // a show / hide switch decided it, not a hide list
             public readonly List<ItemRT> items = new List<ItemRT>();
+            public readonly List<VisBind> vis = new List<VisBind>();
         }
 
         readonly List<ItemRT> items = new List<ItemRT>();
+
+        // True when a blendshape decides how strongly this item shows, so its on/off does nothing.
+        public bool FollowsBlendshape(PoseItem it)
+        {
+            if (it == null || !it.useTrigger) return false;
+            for (int i = 0; i < items.Count; i++)
+                if (items[i].item == it) return items[i].trigR != null && items[i].trigIndex >= 0;
+            return false;
+        }
         readonly List<BoneGroup> boneGroups = new List<BoneGroup>();
         readonly List<BlendGroup> blendGroups = new List<BlendGroup>();
         readonly List<IKBind> ikBinds = new List<IKBind>();
+
+        // Material Studio looks. Items switched on later go on top; looks inside one item
+        // cross-fade with each other.
+        readonly List<BlendBind> lookBinds = new List<BlendBind>();
+        readonly Dictionary<PoseItem, int> lookOrder = new Dictionary<PoseItem, int>();
+        int lookSerial;
+        string[] lookNames = new string[0];
+        float[] lookWeights = new float[0];
+        int[] lookLayers = new int[0];
         readonly List<HideGroup> hideGroups = new List<HideGroup>();
 
         // ---- Retargeting ------------------------------------------------------------------
@@ -500,14 +526,26 @@ namespace PoseStudio
             animator = anim;
             config = cfg;
 
+            // One-shots and animations with an intro carry on through a rebind.
+            Dictionary<PoseItem, ItemRT> carry = new Dictionary<PoseItem, ItemRT>();
+            for (int i = 0; i < items.Count; i++)
+                if (items[i].item.playOnce || HasIntro(items[i].item)) carry[items[i].item] = items[i];
+
             items.Clear();
             boneGroups.Clear();
             blendGroups.Clear();
             clipGroups.Clear();
             clipValues.Clear();
+            lookBinds.Clear();
             Dictionary<string, ClipGroup> clipMap = new Dictionary<string, ClipGroup>();
+            ruleOrder.Clear();
+            ruleProblems.Clear();
             ikBinds.Clear();
             hideGroups.Clear();
+            handoffs.Clear();
+            Ended.Clear();
+            unhidden.Clear();
+            impWatch.Clear();
 
             if (avatar == null) return;
             rigSignature = RigSignature(
@@ -528,6 +566,8 @@ namespace PoseStudio
                 rt.item = it;
                 rt.env = it.active ? 1f : 0f; // start settled so loaded toggles don't pop
                 rt.phase = 0f;
+                ItemRT had;
+                if (carry.TryGetValue(it, out had)) { rt.phase = had.phase; rt.ended = had.ended; rt.paused = had.paused; rt.rule = had.rule; }
 
                 // Resolve the blendshape-trigger source (a shape we READ, not write).
                 rt.trigR = null;
@@ -638,6 +678,15 @@ namespace PoseStudio
                     {
                         BlendTarget bt = it.blendshapes[s];
                         if (bt == null || string.IsNullOrEmpty(bt.shape)) continue;
+                        if (bt.IsLook)
+                        {
+                            BlendBind lb = new BlendBind();
+                            lb.rt = rt;
+                            lb.target = bt;
+                            lb.channelId = KeyChannels.BlendId(bt.mesh, bt.shape);
+                            lookBinds.Add(lb);
+                            continue;
+                        }
                         if (bt.IsClip)
                         {
                             ClipGroup cg;
@@ -821,6 +870,10 @@ namespace PoseStudio
                 }
             }
 
+            ResolveRules();
+            ResolveImportant();
+            BindVis(allRends, hideMap);
+
             // One-time: dump the avatar's REST skeleton + blendshape names so an external
             // retargeter can compute axis-agnostic bone rotations (no per-rig axis guessing).
             try { DumpSkeleton(); } catch (System.Exception e) { Debug.LogWarning("[PoseStudio] skeleton dump failed: " + e.Message); }
@@ -919,7 +972,7 @@ namespace PoseStudio
         // Resolve which two keyframes elapsed time t (wrapped to [0,cycle)) falls between,
         // and how far through (u 0..1). Segment k runs from ks[k] to ks[(k+1)%n] over
         // ks[k].seconds. With a single keyframe (or a zero cycle) it parks on keyframe 0.
-        static void ComputeSegment(List<PoseKeyframe> ks, float t, float cycle, out int a, out int b, out float u)
+        static void ComputeSegment(List<PoseKeyframe> ks, float t, float cycle, int loopTo, out int a, out int b, out float u)
         {
             int n = ks.Count;
             a = 0; b = 0; u = 0f;
@@ -929,7 +982,7 @@ namespace PoseStudio
             float acc = 0f;
             for (int k = 0; k < n; k++)
             {
-                int next = (k + 1) % n;
+                int next = k + 1 < n ? k + 1 : loopTo;
                 float d = Mathf.Max(0f, ks[k] != null ? ks[k].seconds : 0f);
                 if (d <= 0.0001f) continue; // instantaneous segment, skip
                 if (t < acc + d || k == n - 1)
@@ -939,6 +992,7 @@ namespace PoseStudio
                 }
                 acc += d;
             }
+            if (loopTo > 0) { a = loopTo; b = loopTo; u = 0f; return; }   // nothing left to loop: hold that key
             a = 0; b = (n > 1) ? 1 : 0; u = 0f;
         }
 
@@ -1006,6 +1060,63 @@ namespace PoseStudio
             return Mathf.Lerp(wa, wb, u);
         }
 
+        // One item's phase and strength for this frame.
+        void Advance(ItemRT rt, float dt)
+        {
+            PoseItem it = rt.item;
+            if (it.type == "animation")
+            {
+                if (it.useKeyframes && it.keyframes != null && it.keyframes.Count > 0)
+                {
+                    // Keyframe timeline: phase tracks elapsed seconds, looped over the
+                    // total cycle. Each keyframe holds its own pose, so we resolve the
+                    // two keyframes we're between (kfA->kfB, kfU) and let every bind
+                    // interpolate its OWN channel between those poses. `env` is the
+                    // overall fade-in/out strength applied on top.
+                    float cycle = KeyCycle(it.keyframes);
+                    // Anim Speed acts as a universal playback-rate multiplier here
+                    // (1 = authored timing, 0.5 = half speed, 2 = double), it was
+                    // only wired into the wave mode below, so keyframe animations
+                    // (incl. imported MMD/BVH/VRMA) ignored the slider entirely.
+                    if (!rt.paused && !rt.held) rt.phase += Mathf.Max(0f, it.speed) * dt;
+                    int loopTo = it.playOnce ? 0 : LoopStart(it.keyframes);
+                    float once = it.playOnce ? OnceLength(it.keyframes, cycle) : 0f;
+                    bool atEnd = it.playOnce && rt.phase >= once;
+                    if (it.playOnce) rt.phase = Mathf.Min(rt.phase, once);
+                    else rt.phase = WrapPhase(rt.phase, cycle, loopTo > 0 ? KeyTime(it.keyframes, loopTo) : 0f);
+                    rt.kfMode = true;
+                    ComputeSegment(it.keyframes, rt.phase, cycle, loopTo, out rt.kfA, out rt.kfB, out rt.kfU);
+                    // per-segment easing (timeline editor): remap the blend fraction
+                    if (rt.kfA >= 0 && rt.kfA < it.keyframes.Count && it.keyframes[rt.kfA] != null)
+                        rt.kfU = EaseRemap(it.keyframes[rt.kfA].ease, rt.kfU);
+                    if (atEnd)
+                    {
+                        rt.kfA = rt.kfB = it.keyframes.Count - 1;
+                        rt.kfU = 0f;
+                        if (!rt.paused && !rt.held && rt.env >= 0.999f) EndOnce(rt);
+                    }
+                    rt.amount = Mathf.Max(rt.env, rt.rule);
+                }
+                else
+                {
+                    rt.kfMode = false;
+                    if (!rt.held) rt.phase += Mathf.Max(0f, it.speed) * dt;
+                    if (it.playOnce)
+                    {
+                        if (rt.phase >= 1f && !rt.held && rt.env >= 0.999f) EndOnce(rt);
+                        rt.phase = Mathf.Min(rt.phase, 1f);
+                    }
+                    else rt.phase -= Mathf.Floor(rt.phase);
+                    rt.amount = Mathf.Max(rt.env, rt.rule) * Wave(it.waveform, rt.phase);
+                }
+            }
+            else
+            {
+                rt.kfMode = false;
+                rt.amount = Mathf.Max(rt.env, rt.rule);
+            }
+        }
+
         public void Apply(float dt)
         {
             if (config == null) return;
@@ -1031,45 +1142,13 @@ namespace PoseStudio
                     float bt = Mathf.Max(0.0001f, it.blendTime);
                     rt.env = Mathf.MoveTowards(rt.env, target, dt / bt);
                 }
-
-                if (it.type == "animation")
-                {
-                    if (it.useKeyframes && it.keyframes != null && it.keyframes.Count > 0)
-                    {
-                        // Keyframe timeline: phase tracks elapsed seconds, looped over the
-                        // total cycle. Each keyframe holds its own pose, so we resolve the
-                        // two keyframes we're between (kfA->kfB, kfU) and let every bind
-                        // interpolate its OWN channel between those poses. `env` is the
-                        // overall fade-in/out strength applied on top.
-                        float cycle = KeyCycle(it.keyframes);
-                        // Anim Speed acts as a universal playback-rate multiplier here
-                        // (1 = authored timing, 0.5 = half speed, 2 = double), it was
-                        // only wired into the wave mode below, so keyframe animations
-                        // (incl. imported MMD/BVH/VRMA) ignored the slider entirely.
-                        if (!rt.paused) rt.phase += Mathf.Max(0f, it.speed) * dt;
-                        if (cycle > 0.0001f) rt.phase -= cycle * Mathf.Floor(rt.phase / cycle);
-                        else rt.phase = 0f;
-                        rt.kfMode = true;
-                        ComputeSegment(it.keyframes, rt.phase, cycle, out rt.kfA, out rt.kfB, out rt.kfU);
-                        // per-segment easing (timeline editor): remap the blend fraction
-                        if (rt.kfA >= 0 && rt.kfA < it.keyframes.Count && it.keyframes[rt.kfA] != null)
-                            rt.kfU = EaseRemap(it.keyframes[rt.kfA].ease, rt.kfU);
-                        rt.amount = rt.env;
-                    }
-                    else
-                    {
-                        rt.kfMode = false;
-                        rt.phase += Mathf.Max(0f, it.speed) * dt;
-                        rt.phase -= Mathf.Floor(rt.phase);
-                        rt.amount = rt.env * Wave(it.waveform, rt.phase);
-                    }
-                }
-                else
-                {
-                    rt.kfMode = false;
-                    rt.amount = rt.env;
-                }
             }
+            UpdateHandoffs();
+
+            for (int i = 0; i < items.Count; i++)
+                if (items[i].conds == null) Advance(items[i], dt);
+            if (ruleOrder.Count > 0) ApplyRules(dt);
+            if (impWatch.Count > 0) WatchImportant();
 
             // 2) Bone groups.
             for (int gi = 0; gi < boneGroups.Count; gi++)
@@ -1159,10 +1238,13 @@ namespace PoseStudio
             // 2.5) IK goals, solved AFTER FK so the hips/spine/chest pose is already in
             // place; the solver then overrides each limb's three bones to hit its pinned
             // target (feet planted in root space, hands held in chest space, etc.).
-            for (int i = 0; i < ikBinds.Count; i++)
+            // During a handoff the pins of the outgoing item come first, the incoming one on top.
+            int ikPasses = handoffs.Count > 0 ? 2 : 1;
+            for (int n = 0; n < ikBinds.Count * ikPasses; n++)
             {
-                IKBind ib = ikBinds[i];
-                float a = ib.rt.amount * Mathf.Clamp01(ib.goal.weight);
+                IKBind ib = ikBinds[n % ikBinds.Count];
+                if (ikPasses == 2 && (n < ikBinds.Count) != ib.rt.held) continue;
+                float a = PinAmount(ib);
                 if (a <= EPS) { ib.engaged = false; continue; }
                 if (ib.up == null || ib.mid == null || ib.end == null) continue;
 
@@ -1262,6 +1344,9 @@ namespace PoseStudio
                 else clipValues.Remove(cg.clip);
             }
 
+            // 3b) Material looks.
+            ApplyLooks();
+
             // 3) Blendshape groups.
             for (int gi = 0; gi < blendGroups.Count; gi++)
             {
@@ -1289,30 +1374,58 @@ namespace PoseStudio
             }
 
             // 4) Hide meshes, disable a renderer while any item that hides it is active.
+            if (unhidden.Count > 0) UpdateUnhide();
+            UpdateSwaps();
             for (int gi = 0; gi < hideGroups.Count; gi++)
             {
                 HideGroup g = hideGroups[gi];
                 if (g.r == null) continue;
-                bool wantHide = false;
-                for (int k = 0; k < g.items.Count; k++)
-                    if (g.items[k].amount > 0.5f) { wantHide = true; break; }
-                if (wantHide && !g.hidden)
-                {
-                    g.baseEnabled = g.r.enabled;
-                    g.r.enabled = false;
-                    g.hidden = true;
-                }
-                else if (!wantHide && g.hidden)
-                {
-                    // A Pose Studio toggle that is switched off has the final say: the mesh
-                    // comes back even if Weight Studio (or the shared hidden list) had hidden
-                    // it, and it leaves that shared list so it is not re-hidden a moment later.
-                    g.r.enabled = true;
-                    g.hidden = false;
-                    unhideShared.Add(g.r.name);
-                }
+                ApplyVisible(g);
             }
             if (unhideShared.Count > 0) { RemoveFromSharedHidden(unhideShared); unhideShared.Clear(); }
+        }
+
+        // Tells Material Studio which looks are on this frame, oldest item first.
+        void ApplyLooks()
+        {
+            if (lookBinds.Count == 0)
+            {
+                MaterialLooks.Clear();
+                return;
+            }
+            if (lookNames.Length < lookBinds.Count)
+            {
+                lookNames = new string[lookBinds.Count];
+                lookWeights = new float[lookBinds.Count];
+                lookLayers = new int[lookBinds.Count];
+            }
+            int n = 0;
+            for (int i = 0; i < lookBinds.Count; i++)
+            {
+                BlendBind bind = lookBinds[i];
+                PoseItem it = bind.rt.item;
+                if (bind.rt.env <= EPS && bind.rt.rule <= EPS) { lookOrder.Remove(it); continue; }
+                int layer;
+                if (!lookOrder.TryGetValue(it, out layer)) { layer = ++lookSerial; lookOrder[it] = layer; }
+                float w = bind.rt.kfMode
+                    ? SampleBlendChannel(bind.rt.item.keyframes, bind.rt.kfA, bind.rt.kfB, bind.rt.kfU, bind.channelId, ref bind.hint)
+                    : bind.target.weight;
+                w = Mathf.Clamp01(LookAmount(bind) * w * 0.01f);
+                if (w < 0.0005f) continue;
+                int at = n;
+                while (at > 0 && lookLayers[at - 1] > layer) at--;
+                for (int k = n; k > at; k--)
+                {
+                    lookNames[k] = lookNames[k - 1];
+                    lookWeights[k] = lookWeights[k - 1];
+                    lookLayers[k] = lookLayers[k - 1];
+                }
+                lookNames[at] = bind.target.shape;
+                lookWeights[at] = w;
+                lookLayers[at] = layer;
+                n++;
+            }
+            MaterialLooks.Send(lookNames, lookWeights, lookLayers, n);
         }
 
         readonly HashSet<string> unhideShared = new HashSet<string>();
@@ -1558,6 +1671,7 @@ namespace PoseStudio
                 g.engaged = false;
                 g.want = false;
             }
+            MaterialLooks.Clear();
             clipValues.Clear();      // nothing added to the expressions any more
             for (int ci = 0; ci < clipGroups.Count; ci++)
             {
@@ -1572,8 +1686,9 @@ namespace PoseStudio
             for (int i = 0; i < hideGroups.Count; i++)
             {
                 HideGroup g = hideGroups[i];
-                if (g.hidden && g.r != null) g.r.enabled = g.baseEnabled;
-                g.hidden = false;
+                if (g.state != 0 && g.r != null) g.r.enabled = g.baseEnabled;
+                g.state = 0;
+                g.byVis = false;
             }
         }
     }

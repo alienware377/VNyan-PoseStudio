@@ -16,9 +16,9 @@
 > This repo is now just Pose Studio. Already have all three installed? Nothing changes for you:
 > each installer only updates its own plugins.
 
-> **New in v2.6.0:** no more freezes while you edit (the safety copy is made in the background),
-> knees that bend forward on foot IK, an **Update** button in the window when a new version is out,
-> and a **Restore unsaved** button that sits beside Reload and Save instead of on top of Reload.
+> **New in v2.7.0:** folders for your poses, right-click to turn a pose on or off, outfit sets where
+> only one stays on, items that turn on together or start when another ends, meshes that show and
+> hide at an exact keyframe, animations that un-hide what they need, and a **?** beside every option.
 
 ---
 
@@ -69,23 +69,31 @@ Build **toggles** and **looping animations** from bone, mesh and blendshape offs
 inside VNyan. Every entry is a named **item** (a set of transform offsets and blendshape targets).
 The two types differ only in how they're driven:
 
-- **Toggle:** holds the pose on or off, easing in and out over *Blend Time*.
+- **Toggle:** holds the pose on or off, easing in and out over *Fade Time*.
 - **Animation:** loops the pose with a wave (`sine`, `triangle` or `pulse`) at *Anim Speed*
   cycles per second, or plays a **keyframe timeline** for multi-step motions (up to 240
   keyframes, each with its own full pose).
 
 ### Window walkthrough
 
-Click a section heading to fold it open or shut.
+Click a section heading to fold it open or shut. Every option has a small blue **?**: press it for a
+short explanation, press it again to close it. The global **On** switch for all of Pose Studio sits
+in the title bar, next to the X.
+
+The **Item** box opens your list of poses, sorted into folders. Click a pose to edit it, or
+right-click it to turn it on or off without opening it. See [Folders and sets](#folders-and-sets).
 
 1. **+ Toggle / + Animation** create a new item. **Remove** deletes the selected one.
 2. **Name** renames the selected item.
 3. **Hotkey:** an optional key combo (e.g. `F8`, `Ctrl+Shift+E`) that works even when VNyan isn't the window in front.
 4. **Activate** turns it on or off live. **Animate on a loop** switches between the two types.
-5. **Wave / Anim Speed / Blend Time:** waveform, speed, and ease in/out time.
+5. **Wave / Anim Speed / Fade Time:** waveform, speed, and ease in/out time. **When off, play**,
+   **Play once**, **Turn on with...** and **Important meshes...** link items together, see
+   [Linking items](#linking-items).
 6. **Keyframe timeline:** tick *Use keyframe timeline* to swap the wave for your own sequence of
    poses. Add and remove keyframes; each has its own bone, mesh and blendshape offsets and a
-   transition time.
+   transition time. **Loop from** picks the key the loop goes back to, so the keys before it play
+   once as a lead-in.
 7. **Blendshape trigger:** tick *Drive strength from a blendshape* and pick a source shape (e.g.
    face-tracked `MouthOpen`). The source's 0 to 100% drives the item's strength. **Curve** shapes
    the response (1 = linear, above 1 eases in, below 1 eases out). **Strength %** scales the result.
@@ -93,9 +101,14 @@ Click a section heading to fold it open or shut.
    Rotation / Scale and dial the X/Y/Z sliders. **Remove** drops it.
 9. **Hide Mesh** opens the mesh list with a tick box per mesh; ticked meshes are **hidden while
    the item is on** and come back when it turns off. Great for swapping clothes or accessories.
+   **Show / Hide Mesh by Key...** flips a mesh at an exact keyframe, for example a sword that
+   swaps from its sheath to the hand.
 10. **Add Blendshape** opens the same browser in shape mode, including your avatar's **VRM
     expressions** (Joy, A, Blink and so on). Set **Blend Wt** anywhere from **-1000% to +1000%**,
-    so you can exaggerate a shape or run it backwards. **Remove** drops it.
+    so you can exaggerate a shape or run it backwards. **Remove** drops it. **+ Material Look...**
+    adds a look (a change of colours, textures or shader) recorded in
+    [Material Studio](https://github.com/alienware377/VNyan-Material-Studio). It needs a Material
+    Studio newer than v1.1.1.
 11. **Fit to this model** (keyframe animations): **Arms Out**, **Arms Up**, **Arms Fwd**,
     **Feet Apart**, **Feet Fwd** and **Hips Up** move where the animation puts the hands, feet and
     hips, so a dance made on another body fits yours without editing keyframes. Saved per animation.
@@ -111,6 +124,26 @@ Click a section heading to fold it open or shut.
     itself once your head has been still for the **Idle Wait (s)** time (15 s by default, 5 to
     120 s), then blends out the moment you move again.
 17. **Reload / Save / Close**, and **Restore unsaved** (see below).
+
+### Folders and sets
+
+- **Groups** are folders for a long list. A pose can sit in several folders, and folders never
+  change how a pose plays. Exported poses take their folders along.
+- **Only one at a time** makes sets of poses, such as outfits or hair styles, where turning one on
+  turns the others in its set off. **Suggest sets (outfits)...** proposes sets from poses that hide
+  mostly the same meshes; nothing changes until you pick one.
+
+### Linking items
+
+- **When off, play:** another item that starts when this one is turned off, for example putting a
+  sword away. The body keeps the last pose until the other one has faded in.
+- **Play once, then switch off** (animations): plays from the first key to the last and stops.
+- **Turn on with...:** this item is on by itself while all the items you tick are on, and fades along
+  with them. Its own Activate box stays as you set it.
+- **Important meshes...** (animations): marks meshes the animation needs to be seen. When it turns
+  on, toggles that hide one of them are turned off. Turn such a toggle on again by hand and it
+  stays on. Toggles that are on only through *Turn on with* or that follow a blendshape are left
+  alone, and the status line names them.
 
 ### Restore unsaved
 
@@ -183,8 +216,16 @@ the file changes on disk while VNyan runs, Pose Studio reloads it within a secon
 | `meshes[]` | `{ mesh, usePosition, useRotation, useScale, position[3], rotation[3], scale[3] }` |
 | `blendshapes[]` | `{ mesh, shape, weight }` (empty `mesh` searches every mesh) |
 | `hideMeshes[]` | Mesh names to hide while the item is on; shown again when it turns off |
+| `visMeshes[]` | `{ mesh, state }`: meshes the item shows or hides (`"show"`, `"hide"` or empty). A keyframe may carry its own `vis[]` list to flip them when it is reached; the mesh must be listed here too |
+| `loopStart` | On a keyframe: the loop goes back to this key instead of the first |
+| `offPlay` | Name of the item that starts when this one is turned off |
+| `playOnce` | `true` = the animation stops on its last key and turns itself off |
+| `onWith[]`, `onWithMode` | Names of items that turn this one on while all are on; strength is the weakest (`"min"`) or all multiplied (`"product"`) |
+| `importantMeshes[]` | Animations: meshes that must be seen; toggles hiding them are turned off |
 | `ikGoals[]` | 2-bone IK goals; see [IK](#inverse-kinematics-ik) |
 | `idleAnim` | `true` = play this item by itself once head tracking goes still (only one item should have it) |
+
+Beside `items`, `groups` holds the folders and `switchSets` the *Only one at a time* sets.
 
 Global `settings`: `idleDelay` (seconds of stillness before the idle item takes over, default
 `15`, the *Idle Wait (s)* slider), `idleMotionThreshold` (degrees of head motion per frame that

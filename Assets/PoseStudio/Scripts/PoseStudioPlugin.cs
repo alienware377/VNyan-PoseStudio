@@ -85,7 +85,7 @@ namespace PoseStudio
     // tracking) drives the body, the springs may simulate before the pose is applied and never
     // see the motion, so hair/tail/breast look frozen.
     [DefaultExecutionOrder(-100)]
-    public class PoseStudioPlugin : MonoBehaviour, VNyanInterface.IButtonClickedHandler,
+    public partial class PoseStudioPlugin : MonoBehaviour, VNyanInterface.IButtonClickedHandler,
         VNyanInterface.IBlendshapeProcessingListener
     {
         // VNyan's VRM clip pipeline runs tracking, then expressions, then node graphs, and calls
@@ -110,7 +110,7 @@ namespace PoseStudio
 
         const string BUTTON_NAME = "Pose Studio";
         const string CONFIG_FILE = "posestudio.json";
-        public const string VERSION = "v2.6.0";
+        public const string VERSION = "v2.7.0";
         // GitHub repo the update check reads (the old ...-BreastPhysics-PoseStudio name only redirects)
         public const string REPO = "alienware377/VNyan-PoseStudio";
 
@@ -221,6 +221,7 @@ namespace PoseStudio
         void Awake()
         {
             uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            applier.OnImportantOn = ImportantFromApplier;
 
             try
             {
@@ -242,7 +243,7 @@ namespace PoseStudio
             // and the centred title moves to the left to make room for it (OnUpdateBadge)
             if (window != null)
                 PluginChrome.CheckForUpdate(this, window.GetComponent<RectTransform>(), REPO, VERSION,
-                    "[PoseStudio] ", uiFont, 0f, OnUpdateBadge);
+                    "[PoseStudio] ", uiFont, HeaderInset(), OnUpdateBadge);
 
             // Late pass: after the physics have run (they overwrite scale on jiggle bones),
             // re-apply the pose's bone scale so a "bigger chest"-style toggle still wins.
@@ -265,6 +266,7 @@ namespace PoseStudio
             }
 
             bool show = !window.activeSelf;
+            CloseTree();
             window.SetActive(show);
             if (show)
             {
@@ -276,11 +278,12 @@ namespace PoseStudio
         void LateUpdate()
         {
             EnsureAvatar();
-            if (boundAvatar == null) return;
+            if (boundAvatar == null) { FollowSync(); return; }
 
             if (config == null || config.settings == null || !config.settings.enabled)
             {
                 if (!restoredWhileDisabled) { applier.Restore(); restoredWhileDisabled = true; }
+                FollowSync();
                 return;
             }
             restoredWhileDisabled = false;
@@ -288,7 +291,9 @@ namespace PoseStudio
             float dt = Mathf.Min(Time.deltaTime, 1f / 30f);
             if (dt <= 0f) return;
             UpdateIdle();          // sample tracked head BEFORE we pose; auto start/stop idle anim
+            FollowTick();          // what was switched off may start its follow-up
             applier.Apply(dt);
+            FollowEnded();
             SampleAppliedHead();   // remember what we wrote so next frame can tell tracker vs us
         }
 
@@ -333,6 +338,26 @@ namespace PoseStudio
             assignHotkeyButton = FindControl<Button>("Button_AssignHotkey");
 
             EnsureFitRows();
+            try { SetupGroupsUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] groups section failed: " + e); }
+            try { SetupSwitchUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] only-one-at-a-time section failed: " + e); }
+            try { SetupLooksUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] material look button failed: " + e); }
+            try { SetupTriggerUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] trigger rows failed: " + e); }
+            try { FixFitHeading(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] fit heading failed: " + e); }
+            try { SetupFollowUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] when-off rows failed: " + e); }
+            try { SetupRuleUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] turn-on-with rows failed: " + e); }
+            try { SetupImportantUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] important meshes rows failed: " + e); }
+            try { SetupVisUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] show / hide rows failed: " + e); }
+            try { StylePre(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] window style (rows) failed: " + e); }
 
             sliders.Clear();
             valueInputs.Clear();
@@ -375,6 +400,8 @@ namespace PoseStudio
             PoseUtil.FastDropdownScroll(window, 40f);
 
             if (itemDropdown != null) itemDropdown.onValueChanged.AddListener(OnItemSelected);
+            try { SetupTree(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] folder list failed, the flat list stays: " + e); }
             if (boneDropdown != null) boneDropdown.onValueChanged.AddListener(OnBoneTargetSelected);
             if (blendDropdown != null) blendDropdown.onValueChanged.AddListener(OnBlendSelected);
             if (keyframeDropdown != null) keyframeDropdown.onValueChanged.AddListener(OnKeyframeSelected);
@@ -485,6 +512,9 @@ namespace PoseStudio
                 }
             }
 
+            try { StyleAfter(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] window style failed: " + e); }
+
             RefreshItemList();
             window.SetActive(false);
         }
@@ -497,6 +527,7 @@ namespace PoseStudio
             RectTransform wrt = window.GetComponent<RectTransform>();
             float badgeLeft = wrt.rect.width + badge.anchoredPosition.x - badge.sizeDelta.x * badge.pivot.x;
             FitTitle(windowTitle, windowTitleLeft, badgeLeft - 6f, TextAnchor.MiddleLeft, windowTitleSize);
+            HelpOnBadge(badge);
         }
 
         // Header titles are top-left anchored rects (PoseStudioBuild Place). FitTitle spans one from
@@ -605,7 +636,7 @@ namespace PoseStudio
                     if (b < bottom) bottom = b;
                 }
                 sec.height = sec.hdrY - bottom;
-                if (sec.hdr == null) continue;
+                if (sec.hdr == null) { sec.open = true; continue; }   // a bare marker: plain rows, always shown
 
                 UiSection captured = sec;
                 Button btn = sec.hdr.gameObject.GetComponent<Button>();
@@ -617,6 +648,7 @@ namespace PoseStudio
                 sec.hdr.text = Marker(sec.open) + sec.baseText;
             }
             RelayoutSections();
+            TrigAfterBuild();
             Debug.Log("[PoseStudio] " + sections.Count + " foldout sections in the window");
         }
 
@@ -636,21 +668,29 @@ namespace PoseStudio
                 if (sec.hdr != null)
                 {
                     RectTransform h = sec.hdr.rectTransform;
-                    h.anchoredPosition = new Vector2(h.anchoredPosition.x, sec.hdrY + shift);
+                    h.anchoredPosition = new Vector2(h.anchoredPosition.x, sec.hdrY + shift + (impHidden && sec.hdrY < -impTop - 0.5f ? impH : 0f));
                 }
+                bool impHere = false;
                 for (int r = 0; r < sec.rows.Count; r++)
                 {
                     RectTransform rt = sec.rows[r];
                     if (rt == null) continue;
+                    if (impHidden && impRows.Contains(rt))     // rows only an animation uses
+                    {
+                        impHere = true;
+                        if (rt.gameObject.activeSelf) rt.gameObject.SetActive(false);
+                        continue;
+                    }
                     if (rt.gameObject.activeSelf != sec.open) rt.gameObject.SetActive(sec.open);
                     if (sec.open)
-                        rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, sec.rowY[r] + shift);
+                        rt.anchoredPosition = new Vector2(rt.anchoredPosition.x,
+                            sec.rowY[r] + shift + (impHidden && sec.rowY[r] < -impTop - 0.5f ? impH : 0f));
                 }
-                if (!sec.open) shift += Mathf.Max(0f, sec.height - 24f);
+                if (!sec.open) shift += Mathf.Max(0f, sec.height - (sec.hdr != null ? 24f : 0f) - (impHere ? impH : 0f));
             }
             if (sectionContent != null)
                 sectionContent.sizeDelta = new Vector2(sectionContent.sizeDelta.x,
-                    Mathf.Max(80f, sectionContentH - shift));
+                    Mathf.Max(80f, sectionContentH - shift - (impHidden ? impH : 0f)));
         }
 
         T FindControl<T>(string name) where T : Component
@@ -742,7 +782,8 @@ namespace PoseStudio
             suppressCallbacks = false;
 
             if (opts.Count > 0) SelectItem(0);
-            else { selectedItem = null; selectedBone = null; selectedBlend = null; listeningForHotkey = false; UpdateHotkeyLabel(); }
+            else { selectedItem = null; selectedBone = null; selectedBlend = null; listeningForHotkey = false; UpdateHotkeyLabel(); TrigRefresh(); }
+            RefreshGroupLists();
         }
 
         void OnItemSelected(int index)
@@ -768,6 +809,7 @@ namespace PoseStudio
             RefreshKeyframeList();
             RefreshBlendList();
             RefreshIKList();
+            RefreshGroupUI();
         }
 
         void PushItemToUI()
@@ -800,6 +842,10 @@ namespace PoseStudio
             suppressCallbacks = false;
 
             UpdateTriggerLabel();
+            TrigRefresh();
+            FollowPush();
+            RulePush();
+            ImpPush();
             listeningForHotkey = false;
             UpdateHotkeyLabel();
         }
@@ -808,7 +854,9 @@ namespace PoseStudio
         {
             if (suppressCallbacks || selectedItem == null) return;
             if (string.IsNullOrEmpty(txt)) return;
+            string old = selectedItem.name;
             selectedItem.name = txt;
+            RenameInGroups(old, txt);
             int keep = itemDropdown != null ? itemDropdown.value : 0;
             RefreshItemListKeepIndex(keep);
             SetStatus("renamed to '" + txt + "'");
@@ -840,6 +888,7 @@ namespace PoseStudio
             selectedItem.active = on;
             // manual control of the idle item overrides the auto state
             if (selectedItem.idleAnim) { idleAutoOn = false; idleSuppressed = !on; }
+            if (on) SwitchAndSay(selectedItem, "turned on", "");
         }
 
         void OnIdleToggled(bool on)
@@ -864,6 +913,7 @@ namespace PoseStudio
             }
             else SetStatus("idle animation cleared");
             RecomputeIdleCaches();
+            TrigRefresh();
         }
 
         // ===== Idle animation engine =====
@@ -1007,6 +1057,9 @@ namespace PoseStudio
         {
             if (suppressCallbacks || selectedItem == null) return;
             selectedItem.type = on ? "animation" : "toggle";
+            applier.ResolveRules();
+            applier.ResolveImportant();
+            ImpPush();
             int keep = itemDropdown != null ? itemDropdown.value : 0;
             RefreshItemListKeepIndex(keep);
         }
@@ -1108,9 +1161,10 @@ namespace PoseStudio
             MmdToggleRow(ref y, "Lay flat / stand up (±90° X)", mmdOpts.layFlat, delegate { mmdOpts.layFlat = !mmdOpts.layFlat; RebuildMmdItem(); RebuildTree(); });
             y += 8f;
             GameObject ap = NewRow("Mmd_Apply", y);
-            MakeRuntimeButton(ap.transform, "✔  Keep this", INDENT, 0f, 480f, ROW_H + 4f,
+            float apW = Mathf.Max(80f, (browserContent.rect.width - INDENT - 10f) / 2f);   // both buttons fit the list
+            MakeRuntimeButton(ap.transform, "✔  Keep this", INDENT, 0f, apW, ROW_H + 4f,
                 new Color(0.2f,0.45f,0.25f,1f), new Color(0.9f,1f,0.9f,1f), 13, delegate { ApplyMmd(); });
-            MakeRuntimeButton(ap.transform, "✖  Cancel import", INDENT + 500f, 0f, 480f, ROW_H + 4f,
+            MakeRuntimeButton(ap.transform, "✖  Cancel import", INDENT + apW + 6f, 0f, apW, ROW_H + 4f,
                 new Color(0.45f,0.2f,0.2f,1f), new Color(1f,0.9f,0.9f,1f), 13, delegate { CancelMmd(); });
             y += ROW_H + 12f;
             SetBrowserStatus("mapped " + mmdRaw.mappedBones + " bones, " + mmdRaw.morphs.Count + " morphs ("
@@ -1135,7 +1189,12 @@ namespace PoseStudio
 
         void CancelMmd()
         {
-            if (mmdIndex >= 0 && mmdIndex < config.items.Count) config.items.RemoveAt(mmdIndex);
+            if (mmdIndex >= 0 && mmdIndex < config.items.Count)
+            {
+                string gone = config.items[mmdIndex].name;
+                config.items.RemoveAt(mmdIndex);
+                ForgetInGroups(gone);
+            }
             mmdRaw = null; mmdIndex = -1;
             CloseBrowser();
             Rebind();
@@ -1172,6 +1231,7 @@ namespace PoseStudio
 
             string removed = selectedItem.name;
             config.items.RemoveAt(idx);
+            ForgetInGroups(removed);
             Rebind();
 
             if (config.items.Count > 0)
@@ -1372,6 +1432,7 @@ namespace PoseStudio
             selectedItem.useTrigger = on;
             Rebind();
             UpdateTriggerLabel();
+            TrigRefresh();
             if (on && string.IsNullOrEmpty(selectedItem.triggerShape))
                 SetStatus("trigger on: click 'Pick Source…' to choose a driving blendshape");
             else if (!on)
@@ -1407,6 +1468,8 @@ namespace PoseStudio
             suppressCallbacks = false;
 
             UpdateTriggerLabel();
+            trigFolded.Remove(selectedItem);
+            TrigRefresh();
             SetBrowserStatus("trigger source set to '" + shape + "'");
             SetStatus("trigger: '" + shape + "' now drives '" + selectedItem.name + "'. Save to keep");
             CloseBrowser();
@@ -1571,6 +1634,7 @@ namespace PoseStudio
             suppressCallbacks = true;
             SetSlider("kfsec", selectedKey != null ? selectedKey.seconds : 0f);
             suppressCallbacks = false;
+            VisPush();
         }
 
         void OnAddKeyframe()
@@ -1637,9 +1701,9 @@ namespace PoseStudio
                 {
                     BlendTarget bt = selectedItem.blendshapes[i];
                     string nm = (bt != null && !string.IsNullOrEmpty(bt.shape)) ? bt.shape : ("shape " + i);
-                    opts.Add(bt != null && bt.IsClip ? "[VRM] " + nm : nm);
+                    opts.Add(bt != null && bt.IsClip ? "[VRM] " + nm : bt != null && bt.IsLook ? "[Look] " + nm : nm);
                 }
-            if (opts.Count == 0) opts.Add("(no blendshapes)");
+            if (opts.Count == 0) opts.Add("(no blendshapes or looks)");
 
             suppressCallbacks = true;
             blendDropdown.ClearOptions();
@@ -1765,7 +1829,11 @@ namespace PoseStudio
                 ns.value = 0f;
                 RectTransform nsr = ns.transform as RectTransform;
                 if (nsr != null && sr != null)
-                    nsr.anchoredPosition = new Vector2(sr.anchoredPosition.x + 26f, y + 6f);
+                {
+                    // clear of the longer label, and the same distance under the row's top as the others
+                    nsr.anchoredPosition = new Vector2(sr.anchoredPosition.x + 26f, y - 6f);
+                    nsr.sizeDelta = new Vector2(sr.sizeDelta.x - 26f, sr.sizeDelta.y);
+                }
 
                 InputField ni = Instantiate(inp, content);
                 ni.name = "Input_" + key;
@@ -1774,7 +1842,7 @@ namespace PoseStudio
                 ni.text = "1.00";
                 RectTransform nir = ni.transform as RectTransform;
                 if (nir != null && ir != null)
-                    nir.anchoredPosition = new Vector2(ir.anchoredPosition.x, y + 2f);
+                    nir.anchoredPosition = new Vector2(ir.anchoredPosition.x, y - 2f);
 
                 y -= row;
             }
@@ -2559,6 +2627,9 @@ namespace PoseStudio
         void Update()
         {
             SafetyTick();
+            RowMenuTick();
+            RuleTick();
+            HelpTick();
             if (!ReferenceEquals(boundAvatar, clipGuardAvatar)) { clipGuardAvatar = boundAvatar; clipGuardRuns = 0; }
             if (clipGuardRuns < 10 && Time.unscaledTime - lastClipGuard > 3f)
             {
@@ -2668,6 +2739,7 @@ namespace PoseStudio
             if (config == null || config.items == null) return;
             // Don't fire bindings while the user is typing into our own name field.
             if (nameInput != null && nameInput.isFocused) return;
+            if (TypingInGroupBoxes()) return;
 
             // Pass 1: sample global state for every bound main key, build this frame's
             // held set and the rising-edge set (down now, up last frame). Done once so a
@@ -2715,6 +2787,7 @@ namespace PoseStudio
                 suppressCallbacks = false;
             }
             SetStatus((it.active ? "activated '" : "deactivated '") + it.name + "' (" + PrettyCombo(it.hotkey) + ")");
+            if (it.active) SwitchAndSay(it, "activated", " (" + PrettyCombo(it.hotkey) + ")");
         }
 
         // Parse a binding string ("Ctrl+Shift+F8") into its Windows VK + modifier needs.
@@ -3035,11 +3108,13 @@ namespace PoseStudio
                 {
                     browserTitleSize = browserTitle.fontSize;
                     FitTitle(browserTitle, TitleLeft(browserTitle),
-                        brt.rect.width - (PluginChrome.XInset + PluginChrome.XSize + 6f), browserTitle.alignment, browserTitleSize);
+                        brt.rect.width - (PluginChrome.XInset + PluginChrome.XSize + 6f + HELP_HEAD), browserTitle.alignment, browserTitleSize);
                 }
             }
 
             PoseUtil.FastDropdownScroll(browserWindow, 40f);
+            try { StyleExtra(browserWindow); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] browser style failed: " + e); }
             browserWindow.SetActive(false);
         }
 
@@ -3069,8 +3144,14 @@ namespace PoseStudio
                     browserTitle.text = "Blendshapes: pick one to add";
                 else if (mode == "mesh")
                     browserTitle.text = "Mesh Objects: pick one to add";
+                else if (mode == "look")
+                    browserTitle.text = "Material Looks: pick one to add";
                 else if (mode == "hidemesh")
                     browserTitle.text = "Hide Meshes: toggle which to hide";
+                else if (mode == "vismesh")
+                    browserTitle.text = "Show / Hide by Key: pick meshes";
+                else if (mode == "importantmesh")
+                    browserTitle.text = "Important Meshes: tick what it needs";
                 else if (mode == "export")
                     browserTitle.text = "Export Poses: tick items, then Export";
                 else if (mode == "importconflict")
@@ -3098,6 +3179,7 @@ namespace PoseStudio
         // ===== Export / Import Pose Studio items (share toggles & animations) =====
         readonly HashSet<string> exportSel = new HashSet<string>();
         List<PoseItem> pendingImport;
+        List<PoseGroup> pendingGroups;
         List<string> importCollisions;
 
         void OnExportPosesClicked()
@@ -3140,10 +3222,13 @@ namespace PoseStudio
             outCfg.items = new List<PoseItem>();
             for (int i = 0; i < config.items.Count; i++)
                 if (config.items[i] != null && exportSel.Contains(config.items[i].name)) outCfg.items.Add(config.items[i]);
+            outCfg.groups = GroupsForExport(outCfg.items);
+            outCfg.switchSets = SwitchSetsForExport(outCfg.items);
             try { File.WriteAllText(path, JsonConvert.SerializeObject(outCfg, Formatting.None)); }
             catch (System.Exception e) { SetStatus("export failed: " + e.Message); return; }
             CloseBrowser();
-            SetStatus("exported " + outCfg.items.Count + " item(s) to " + Path.GetFileName(path));
+            SetStatus("exported " + outCfg.items.Count + " item(s) to " + Path.GetFileName(path)
+                + (UsesLooks(outCfg.items) ? ". Material looks stay in Material Studio" : ""));
         }
 
         void OnImportPosesClicked()
@@ -3160,6 +3245,8 @@ namespace PoseStudio
             HashSet<string> existing = new HashSet<string>();
             for (int i = 0; i < config.items.Count; i++) if (config.items[i] != null) existing.Add(config.items[i].name);
             pendingImport = incoming.items;
+            pendingGroups = incoming.groups;
+            pendingSwitchSets = incoming.switchSets;
             importCollisions = new List<string>();
             for (int i = 0; i < pendingImport.Count; i++)
                 if (pendingImport[i] != null && existing.Contains(pendingImport[i].name)) importCollisions.Add(pendingImport[i].name);
@@ -3198,34 +3285,45 @@ namespace PoseStudio
         {
             if (pendingImport == null) { CloseBrowser(); return; }
             int added = 0, replaced = 0, skipped = 0;
+            Dictionary<string, string> nameOf = new Dictionary<string, string>();   // name in the file -> name here
             HashSet<string> collide = importCollisions != null ? new HashSet<string>(importCollisions) : new HashSet<string>();
             for (int i = 0; i < pendingImport.Count; i++)
             {
                 PoseItem it = pendingImport[i]; if (it == null) continue;
                 bool clash = collide.Contains(it.name);
-                if (!clash) { config.items.Add(it); added++; continue; }
+                string fileName = it.name ?? "";
+                if (!clash) { config.items.Add(it); added++; nameOf[fileName] = it.name; continue; }
                 if (mode == "overwrite")
                 {
+                    nameOf[fileName] = it.name;
                     int idx = -1;
                     for (int j = 0; j < config.items.Count; j++) if (config.items[j] != null && config.items[j].name == it.name) { idx = j; break; }
                     if (idx >= 0) { config.items[idx] = it; replaced++; } else { config.items.Add(it); added++; }
                 }
-                else if (mode == "keepboth") { it.name = UniqueItemName(it.name); config.items.Add(it); added++; }
+                else if (mode == "keepboth") { it.name = UniqueItemName(it.name); config.items.Add(it); added++; nameOf[fileName] = it.name; }
                 else { skipped++; }
             }
-            pendingImport = null; importCollisions = null;
+            FollowImported(pendingImport, nameOf);
+            RuleImported(pendingImport, nameOf);
+            int newGroups = MergeImportedGroups(pendingGroups, nameOf);
+            int newSets = MergeImportedSwitchSets(nameOf);
+            pendingImport = null; pendingGroups = null; importCollisions = null;
             CloseBrowser();
             Rebind();
             RefreshItemListKeepIndex(0);
             SetStatus("imported: " + added + " added"
                 + (replaced > 0 ? ", " + replaced + " overwritten" : "")
-                + (skipped > 0 ? ", " + skipped + " skipped" : "") + ". Save to keep.");
+                + (skipped > 0 ? ", " + skipped + " skipped" : "")
+                + (newGroups > 0 ? ", " + newGroups + " new group(s)" : "")
+                + (newSets > 0 ? ", " + newSets + " new only-one set(s)" : "") + ". Save to keep.");
         }
 
         const float ROW_H = 22f;
         const float INDENT = 14f;
 
-        void RebuildTree()
+        void RebuildTree() { RebuildTreeBase(); HelpBrowserRows(); }
+
+        void RebuildTreeBase()
         {
             if (browserContent == null) return;
             for (int i = browserContent.childCount - 1; i >= 0; i--)
@@ -3252,8 +3350,9 @@ namespace PoseStudio
             }
 
             float y = 0f;
-            if (browserMode == "blend" || browserMode == "trigger") BuildBlendTree(ref y);
-            else if (browserMode == "mesh" || browserMode == "hidemesh") BuildMeshTree(ref y);
+            if (browserMode == "look") BuildLookRows(ref y);
+            else if (browserMode == "blend" || browserMode == "trigger") BuildBlendTree(ref y);
+            else if (browserMode == "mesh" || browserMode == "hidemesh" || browserMode == "vismesh" || browserMode == "importantmesh") BuildMeshTree(ref y);
             else AddBoneRow(boundAvatar.transform, 0, ref y);
 
             browserContent.sizeDelta = new Vector2(0f, y);
@@ -3337,6 +3436,9 @@ namespace PoseStudio
         {
             if (mesh == null || selectedItem == null) return;
 
+            if (browserMode == "vismesh") { ToggleVisMesh(mesh.name); return; }
+            if (browserMode == "importantmesh") { ToggleImportantMesh(mesh.name); return; }
+
             // Hide-mesh mode: toggle this renderer's name in the item's hide list.
             if (browserMode == "hidemesh")
             {
@@ -3389,19 +3491,26 @@ namespace PoseStudio
                 Transform mt = meshes[i];
                 bool isHidden = hideMode && selectedItem != null && selectedItem.hideMeshes != null
                                 && selectedItem.hideMeshes.Contains(mt.name);
-                string label = hideMode ? (isHidden ? "☒ " + mt.name + "  (hidden)" : "☐ " + mt.name)
+                bool visMode = browserMode == "vismesh";
+                if (visMode) isHidden = selectedItem != null && VisFind(selectedItem.visMeshes, mt.name) != null;
+                bool impMode = browserMode == "importantmesh";
+                if (impMode) isHidden = ImpIndex(selectedItem, mt.name) >= 0;
+                string label = visMode || impMode ? (isHidden ? "\u2612 " : "\u2610 ") + mt.name : hideMode ? (isHidden ? "☒ " + mt.name + "  (hidden)" : "☐ " + mt.name)
                                         : mt.name + "  •";
                 GameObject row = NewRow("Mesh_" + mt.name, y);
                 Transform captured = mt;
                 MakeRuntimeButton(row.transform, label, INDENT, 0f, 1000f, ROW_H,
                     new Color(0f, 0f, 0f, 0f),
-                    isHidden ? new Color(1f, 0.7f, 0.7f, 1f) : new Color(0.95f, 0.9f, 0.8f, 1f), 13,
+                    (visMode || impMode) && isHidden ? new Color(0.8f, 1f, 0.8f, 1f) : isHidden ? new Color(1f, 0.7f, 0.7f, 1f) : new Color(0.95f, 0.9f, 0.8f, 1f), 13,
                     delegate { OnMeshPicked(captured); });
                 y += ROW_H;
             }
 
+            if (browserMode == "importantmesh") y = BuildImportantMissingRows(y, meshes);
             SetBrowserStatus(hideMode
                 ? "click a mesh to hide/show it while this item is active"
+                : browserMode == "importantmesh" ? "click a mesh this animation needs to be seen"
+                : browserMode == "vismesh" ? "click a mesh to switch it with this item or its keyframes"
                 : "avatar '" + boundAvatar.name + "': click a mesh object to add it");
         }
 
@@ -3461,6 +3570,7 @@ namespace PoseStudio
         {
             // VRM blendshape clips first: the expressions most avatars are driven by. Not offered
             // as a trigger source, which reads raw mesh weights.
+            if (browserMode == "blend") BuildLookRows(ref y);
             if (browserMode == "blend")
             {
                 List<string> clipNames = VrmClipNames();
@@ -3735,6 +3845,10 @@ namespace PoseStudio
             {
                 if (parsed.settings == null) parsed.settings = new PoseSettings();
                 if (parsed.items == null) parsed.items = new List<PoseItem>();
+                if (parsed.groups == null) parsed.groups = new List<PoseGroup>();
+                parsed.groups.RemoveAll(delegate(PoseGroup g) { return g == null; });
+                for (int i = 0; i < parsed.groups.Count; i++)
+                    if (parsed.groups[i].members == null) parsed.groups[i].members = new List<string>();
                 // Older configs predate meshes/keyframes, make sure no list is null.
                 for (int i = 0; i < parsed.items.Count; i++)
                 {
