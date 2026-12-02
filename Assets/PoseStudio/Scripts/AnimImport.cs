@@ -123,7 +123,7 @@ namespace PoseStudio
             }
         }
 
-        public class BlendTrack { public string shape; public List<float> t = new List<float>(); public List<float> w = new List<float>();
+        public class BlendTrack { public string shape; public string mesh = ""; public List<float> t = new List<float>(); public List<float> w = new List<float>();
             public void Add(float time, float weight){ t.Add(time); w.Add(weight); }
             public float Sample(float time){ int n=t.Count; if(n==0)return 0f; if(time<=t[0])return w[0]; if(time>=t[n-1])return w[n-1];
                 for(int i=1;i<n;i++){ if(t[i]>=time){ float s=t[i]-t[i-1]; float u=s>1e-6f?(time-t[i-1])/s:0f; return Mathf.Lerp(w[i-1],w[i],u);} } return w[n-1]; } }
@@ -148,7 +148,7 @@ namespace PoseStudio
             }
             foreach (BlendTrack m in morphs)
             {
-                BlendTarget b = new BlendTarget(); b.mesh = ""; b.shape = m.shape; b.weight = 100f;
+                BlendTarget b = new BlendTarget(); b.mesh = m.mesh ?? ""; b.shape = m.shape; b.weight = 100f;
                 it.blendshapes.Add(b);
             }
 
@@ -397,9 +397,160 @@ namespace PoseStudio
                     }
                 }
             }
-            PoseItem it = BuildItem(Path.GetFileNameWithoutExtension(path), tracks, new List<BlendTrack>(), maxT, anim);
-            report = "VRMA: mapped " + tracks.Count + " humanoid bones -> " + it.keyframes.Count + " keyframes (" + maxT.ToString("0.0") + "s).";
+            string exprNote;
+            List<BlendTrack> morphs = VrmaExpressions(gltf, accessors, views, bin, avatar, ref maxT, out exprNote);
+            PoseItem it = BuildItem(Path.GetFileNameWithoutExtension(path), tracks, morphs, maxT, anim);
+            report = "VRMA: mapped " + tracks.Count + " humanoid bones -> " + it.keyframes.Count + " keyframes (" + maxT.ToString("0.0") + "s)." + exprNote;
             return it;
+        }
+
+        // VRM 1.0 preset expression -> the VRM 0.x clip name VNyan avatars use.
+        static readonly Dictionary<string, string> VRMA_PRESET_TO_VRM0 = new Dictionary<string, string>()
+        {
+            {"happy","Joy"},{"angry","Angry"},{"sad","Sorrow"},{"relaxed","Fun"},{"surprised","Surprised"},
+            {"aa","A"},{"ih","I"},{"ou","U"},{"ee","E"},{"oh","O"},
+            {"blink","Blink"},{"blinkLeft","Blink_L"},{"blinkRight","Blink_R"},
+            {"lookUp","LookUp"},{"lookDown","LookDown"},{"lookLeft","LookLeft"},{"lookRight","LookRight"},
+            {"neutral","Neutral"},
+        };
+
+        // VRMC_vrm_animation.expressions.{preset,custom}.<name>.node: the expression's value
+        // (0..1) is that node's translation.x. Each becomes a VRM clip channel on the avatar,
+        // or a mesh blendshape of the same name when the avatar has no such clip.
+        static List<BlendTrack> VrmaExpressions(JObject gltf, JArray accessors, JArray views, byte[] bin,
+                                                GameObject avatar, ref float maxT, out string note)
+        {
+            List<BlendTrack> outl = new List<BlendTrack>();
+            note = "";
+            JToken ex = gltf.SelectToken("extensions.VRMC_vrm_animation.expressions");
+            JArray anims = (JArray)gltf["animations"];
+            if (ex == null || anims == null || anims.Count == 0) return outl;
+
+            Dictionary<int, string> nodeToExpr = new Dictionary<int, string>();
+            Dictionary<int, bool> nodeIsPreset = new Dictionary<int, bool>();
+            foreach (string kind in new string[] { "preset", "custom" })
+            {
+                JObject o = ex[kind] as JObject;
+                if (o == null) continue;
+                foreach (JProperty prop in o.Properties())
+                {
+                    JObject v = prop.Value as JObject;
+                    int node = v != null ? (v.Value<int?>("node") ?? -1) : -1;
+                    if (node < 0) continue;
+                    nodeToExpr[node] = prop.Name;
+                    nodeIsPreset[node] = kind == "preset";
+                }
+            }
+            if (nodeToExpr.Count == 0) return outl;
+
+            List<string> clips = AvatarClipNames(avatar);
+            SkinnedMeshRenderer[] rends = avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            List<string> missing = new List<string>();
+            int flat = 0, asClip = 0, asShape = 0;
+
+            JObject a0 = (JObject)anims[0];
+            JArray channels = (JArray)a0["channels"]; JArray samplers = (JArray)a0["samplers"];
+            foreach (JToken chT in channels)
+            {
+                JObject ch = (JObject)chT;
+                if ((string)ch.SelectToken("target.path") != "translation") continue;
+                JToken nt = ch.SelectToken("target.node");
+                if (nt == null) continue;
+                int node = nt.Value<int>();
+                string name; if (!nodeToExpr.TryGetValue(node, out name)) continue;
+
+                JObject sm = (JObject)samplers[ch["sampler"].Value<int>()];
+                float[] times = ReadFloats(accessors, views, bin, sm["input"].Value<int>(), 1);
+                float[] xyz = ReadFloats(accessors, views, bin, sm["output"].Value<int>(), 3);
+                bool cubic = (string)sm["interpolation"] == "CUBICSPLINE";   // out = in-tan, value, out-tan
+                BlendTrack bt = new BlendTrack();
+                float peak = 0f;
+                for (int k = 0; k < times.Length; k++)
+                {
+                    int vi = cubic ? (k * 3 + 1) * 3 : k * 3;
+                    if (vi >= xyz.Length) break;
+                    float w = Mathf.Clamp01(xyz[vi]);
+                    bt.Add(times[k], w);
+                    if (w > peak) peak = w;
+                    if (times[k] > maxT) maxT = times[k];
+                }
+                if (bt.t.Count == 0) continue;
+                if (peak < 0.001f) { flat++; continue; }   // never moves: would only pin the face at 0
+
+                // Pick the target: avatar clip (VRM 0.x name, then the raw name), then a mesh shape.
+                List<string> want = new List<string>();
+                string v0; if (nodeIsPreset[node] && VRMA_PRESET_TO_VRM0.TryGetValue(name, out v0)) want.Add(v0);
+                want.Add(name);
+                string hit = null;
+                foreach (string w in want) { hit = MatchName(clips, w); if (hit != null) break; }
+                if (hit != null) { bt.mesh = BlendTarget.VRM_CLIP; bt.shape = hit; asClip++; }
+                else
+                {
+                    foreach (string w in want) { hit = ShapeOnAvatar(rends, w); if (hit != null) break; }
+                    if (hit != null) { bt.mesh = ""; bt.shape = hit; asShape++; }
+                    else { bt.mesh = BlendTarget.VRM_CLIP; bt.shape = want[0]; missing.Add(want[0]); }
+                }
+                outl.Add(bt);
+            }
+
+            note = " Expressions: " + asClip + " as VRM clips, " + asShape + " as blendshapes";
+            if (flat > 0) note += ", " + flat + " unused (always 0) skipped";
+            if (missing.Count > 0) note += ", not on this avatar: " + string.Join(", ", missing.ToArray());
+            note += ".";
+            return outl;
+        }
+
+        static string MatchName(List<string> names, string want)
+        {
+            for (int i = 0; i < names.Count; i++) if (names[i] == want) return names[i];
+            for (int i = 0; i < names.Count; i++) if (string.Equals(names[i], want, StringComparison.OrdinalIgnoreCase)) return names[i];
+            return null;
+        }
+
+        static string ShapeOnAvatar(SkinnedMeshRenderer[] rends, string want)
+        {
+            for (int i = 0; i < rends.Length; i++)
+            {
+                Mesh m = rends[i] != null ? rends[i].sharedMesh : null;
+                if (m == null) continue;
+                if (m.GetBlendShapeIndex(want) >= 0) return want;
+                for (int s = 0; s < m.blendShapeCount; s++)
+                    if (string.Equals(m.GetBlendShapeName(s), want, StringComparison.OrdinalIgnoreCase)) return m.GetBlendShapeName(s);
+            }
+            return null;
+        }
+
+        // The avatar's VRM blendshape clip names, read off VRMBlendShapeProxy by reflection.
+        static List<string> AvatarClipNames(GameObject avatar)
+        {
+            List<string> names = new List<string>();
+            try
+            {
+                Component[] comps = avatar.GetComponentsInChildren<Component>(true);
+                for (int c = 0; c < comps.Length; c++)
+                {
+                    if (comps[c] == null || comps[c].GetType().Name != "VRMBlendShapeProxy") continue;
+                    System.Collections.IEnumerable clips = Member(Member(comps[c], "BlendShapeAvatar"), "Clips") as System.Collections.IEnumerable;
+                    if (clips == null) continue;
+                    foreach (object clip in clips)
+                    {
+                        string n = Member(clip, "BlendShapeName") as string;
+                        if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+                    }
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] reading VRM clips: " + e.Message); }
+            return names;
+        }
+
+        static object Member(object o, string name)
+        {
+            if (o == null) return null;
+            Type t = o.GetType();
+            System.Reflection.PropertyInfo p = t.GetProperty(name);
+            if (p != null) return p.GetValue(o, null);
+            System.Reflection.FieldInfo f = t.GetField(name);
+            return f != null ? f.GetValue(o) : null;
         }
 
         static void ParseGltf(byte[] bytes, out JObject gltf, out byte[] bin)

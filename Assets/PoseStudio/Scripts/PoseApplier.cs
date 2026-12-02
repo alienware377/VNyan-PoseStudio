@@ -204,6 +204,7 @@ namespace PoseStudio
         // clip name -> extra amount (0..1) to add this frame. Read by the plugin's listener.
         public readonly Dictionary<string, float> clipValues = new Dictionary<string, float>();
         readonly List<ClipGroup> clipGroups = new List<ClipGroup>();
+        readonly HashSet<string> loggedRedirect = new HashSet<string>();
 
         // How far a blendshape (or VRM clip, as a fraction) may be pushed either way: 1000%.
         public const float BLEND_LIMIT = 1000f;
@@ -655,6 +656,17 @@ namespace PoseStudio
                         {
                             Debug.LogWarning("[PoseStudio] mesh '" + mt.mesh + "' not found (item '" + it.name + "')");
                             continue;
+                        }
+                        // A skinned mesh is drawn where its bones are, so moving its own object
+                        // does nothing. Move the bone that carries it instead, when it is its own.
+                        SkinnedMeshRenderer smr = tr.GetComponent<SkinnedMeshRenderer>();
+                        if (smr != null)
+                        {
+                            string why;
+                            Transform drv = PoseUtil.DriverBone(avatar, smr, out why);
+                            if (drv != null) tr = drv;
+                            if (why != null && loggedRedirect.Add(it.name + "|" + mt.mesh))
+                                Debug.Log("[PoseStudio] '" + it.name + "': mesh '" + mt.mesh + "' " + why);
                         }
                         BoneGroup g;
                         if (!boneMap.TryGetValue(tr, out g))

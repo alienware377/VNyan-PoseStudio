@@ -6,6 +6,68 @@ namespace PoseStudio
 {
     public static class PoseUtil
     {
+        // Share of a skinned mesh's weight each of its bones carries, cached per mesh.
+        static readonly Dictionary<int, float[]> boneShare = new Dictionary<int, float[]>();
+
+        static float[] BoneShare(SkinnedMeshRenderer r)
+        {
+            Mesh m = r.sharedMesh;
+            if (m == null) return null;
+            float[] s;
+            if (boneShare.TryGetValue(m.GetInstanceID(), out s) && s.Length == r.bones.Length) return s;
+            s = new float[r.bones.Length];
+            if (s.Length == 1) s[0] = 1f;
+            else if (m.isReadable)
+            {
+                Unity.Collections.NativeArray<BoneWeight1> w = m.GetAllBoneWeights();
+                float sum = 0f;
+                for (int i = 0; i < w.Length; i++)
+                    if (w[i].boneIndex < s.Length) { s[w[i].boneIndex] += w[i].weight; sum += w[i].weight; }
+                if (sum > 0f) for (int i = 0; i < s.Length; i++) s[i] /= sum;
+            }
+            else s = null;
+            boneShare[m.GetInstanceID()] = s;
+            return s;
+        }
+
+        // The bone that alone carries a skinned mesh (95% of its weight or more), as long as no
+        // other mesh moves with that bone or anything under it. Null keeps the mesh's own
+        // object. `why` says what was done or why not, for the log.
+        public static Transform DriverBone(GameObject avatar, SkinnedMeshRenderer r, out string why)
+        {
+            why = null;
+            Transform[] bones = r.bones;
+            if (bones == null || bones.Length == 0) return null;      // unskinned: its object works
+            float[] s = BoneShare(r);
+            if (s == null) { why = "follows bones that could not be read, so it cannot be moved or sized"; return null; }
+            int best = -1;
+            for (int i = 0; i < s.Length; i++) if (bones[i] != null && (best < 0 || s[i] > s[best])) best = i;
+            if (best < 0 || s[best] < 0.95f)
+            { why = "is carried by several bones, so it cannot be moved or sized here; target its bones instead"; return null; }
+            Transform b = bones[best];
+
+            SkinnedMeshRenderer[] all = avatar != null ? avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true) : new SkinnedMeshRenderer[0];
+            for (int k = 0; k < all.Length; k++)
+            {
+                SkinnedMeshRenderer o = all[k];
+                if (o == null || o == r || o.sharedMesh == null) continue;
+                Transform[] ob = o.bones;
+                float[] os = null;
+                for (int i = 0; i < ob.Length; i++)
+                {
+                    if (ob[i] == null || !(ob[i] == b || ob[i].IsChildOf(b))) continue;
+                    if (os == null) os = BoneShare(o);
+                    if (os == null || os[i] > 0.001f)
+                    {
+                        why = "shares its bone '" + b.name + "' with '" + o.name + "', so it cannot be moved or sized on its own; target the bone instead";
+                        return null;
+                    }
+                }
+            }
+            why = "moves and sizes through its bone '" + b.name + "'";
+            return b;
+        }
+
         // Resolve a bone by Unity humanoid enum name first (e.g. "Head", "Hips"), then
         // fall back to a case-insensitive transform-name search over the avatar.
         public static Transform Find(Transform root, Animator anim, string name)

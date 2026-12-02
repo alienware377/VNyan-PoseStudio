@@ -18,9 +18,8 @@
 > This repo is now just Pose Studio. Already have all three installed? Nothing changes for you:
 > each installer only updates its own plugins.
 
-> **New in v2.7.0:** folders for your poses, right-click to turn a pose on or off, outfit sets where
-> only one stays on, items that turn on together or start when another ends, meshes that show and
-> hide at an exact keyframe, animations that un-hide what they need, and a **?** beside every option.
+> **New in v2.8.0:** VRMA animations bring their facial expressions along, and moving or sizing a
+> mesh that rides on its own bone (a sword, a prop) now works.
 
 ---
 
@@ -94,7 +93,9 @@ right-click it to turn it on or off without opening it. See [Folders and sets](#
    [Linking items](#linking-items).
 6. **Keyframe timeline:** tick *Use keyframe timeline* to swap the wave for your own sequence of
    poses. Add and remove keyframes; each has its own bone, mesh and blendshape offsets and a
-   transition time. **Loop from** picks the key the loop goes back to, so the keys before it play
+   transition time. A skinned mesh carried by one bone of its own (a sword, a prop) is moved and
+   sized through that bone; one that shares bones with other meshes is left alone and the log
+   says so. **Loop from** picks the key the loop goes back to, so the keys before it play
    once as a lead-in.
 7. **Blendshape trigger:** tick *Drive strength from a blendshape* and pick a source shape (e.g.
    face-tracked `MouthOpen`). The source's 0 to 100% drives the item's strength. **Curve** shapes
@@ -175,6 +176,9 @@ creates a keyframe animation item (rotation channels, resampled to 30 fps). Supp
   **Lay flat (±90°)** until it looks right, then **Keep this** or **Cancel**.
 - **BVH:** Mixamo, Rokoko and Blender joints (handles `mixamorig:` prefixes and common aliases).
 - **VRMA / `.glb` / `.gltf`:** reads the VRM animation humanoid map directly (close to 1:1).
+  **Expressions come along too:** preset ones (happy, aa, blink...) play your avatar's VRM clips
+  (Joy, A, Blink...), custom ones play the clip or blendshape with the same name. Expressions
+  your avatar lacks are still added and named in the status line, so you can point them elsewhere.
 
 Only bones your rig actually has are driven; the status line says how many bones and morphs
 mapped. Then **Save**, and **Activate** to play.

@@ -110,7 +110,7 @@ namespace PoseStudio
 
         const string BUTTON_NAME = "Pose Studio";
         const string CONFIG_FILE = "posestudio.json";
-        public const string VERSION = "v2.7.0";
+        public const string VERSION = "v2.8.0";
         // GitHub repo the update check reads (the old ...-BreastPhysics-PoseStudio name only redirects)
         public const string REPO = "alienware377/VNyan-PoseStudio";
 
