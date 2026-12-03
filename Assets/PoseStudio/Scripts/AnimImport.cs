@@ -23,14 +23,13 @@ namespace PoseStudio
     // flippable, because getting a source rig's handedness/forward exactly right usually
     // takes a look-and-flip pass (like axis calibration elsewhere in this project).
     // ---------------------------------------------------------------------------
-    public static class AnimImport
+    public static partial class AnimImport
     {
         // ================= CONVERSION KNOBS (flip if an import comes in mirrored/rotated) =====
         // Each converts a source-space LOCAL quaternion to Unity space. Implemented as a
         // per-component sign mask on (x,y,z,w). Identity = {1,1,1,1}.
         static readonly float[] MMD_SIGN  = { 1f, 1f, -1f, -1f }; // MMD (LH, faces -Z) -> Unity
         static readonly float[] BVH_SIGN  = { -1f, 1f, 1f, -1f }; // BVH (RH, Y-up) -> Unity (LH)
-        static readonly float[] VRMA_SIGN = { 1f, 1f, 1f, 1f };   // VRM 1.0 already Unity-ish
         const float MMD_FPS = 30f;
         const float OUT_FPS = 30f;
         const int   MAX_KEYS = 1200;   // safety cap on output keyframes
@@ -47,10 +46,26 @@ namespace PoseStudio
                 if (ext == ".vmd")  return ImportVMD(path, avatar, anim, out report);
                 if (ext == ".bvh")  return ImportBVH(path, avatar, anim, out report);
                 if (ext == ".vrma" || ext == ".glb" || ext == ".gltf") return ImportVRMA(path, avatar, anim, out report);
+                if (ext == ".fbx") return ImportFBX(path, avatar, anim, out report);
             }
             catch (Exception e) { report = "import failed: " + e.Message; return null; }
-            report = "unsupported format '" + ext + "' (use .vmd, .bvh, .vrma)";
+            report = "unsupported format '" + ext + "' (use .vmd, .bvh, .vrma, .fbx)";
             return null;
+        }
+
+        // Like Import, but a file with several takes (FBX) gives one item per take.
+        public static List<PoseItem> ImportAll(string path, GameObject avatar, Animator anim, out string report)
+        {
+            report = "";
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) { report = "file not found"; return null; }
+            if (avatar == null || anim == null || !anim.isHuman) { report = "need a humanoid avatar bound"; return null; }
+            if (Path.GetExtension(path).ToLowerInvariant() == ".fbx")
+            {
+                try { return ImportFbxAll(path, avatar, anim, out report); }
+                catch (Exception e) { report = "import failed: " + e.Message; return null; }
+            }
+            PoseItem it = Import(path, avatar, anim, out report);
+            return it == null ? null : new List<PoseItem> { it };
         }
 
         // ---------- MMD live-adjust: presets + parsed data + rebuildable convert ----------
@@ -357,50 +372,16 @@ namespace PoseStudio
             JObject gltf; byte[] bin;
             ParseGltf(bytes, out gltf, out bin);
 
-            // VRMC_vrm_animation.humanoid.humanBones : { hips: {node: i}, ... }
-            Dictionary<int, HumanBodyBones> nodeToHb = new Dictionary<int, HumanBodyBones>();
-            JToken hb = gltf.SelectToken("extensions.VRMC_vrm_animation.humanoid.humanBones");
-            if (hb != null)
-                foreach (JProperty prop in ((JObject)hb).Properties())
-                {
-                    HumanBodyBones bone; if (!VrmHuman(prop.Name, out bone)) continue;
-                    int node = prop.Value.Value<int?>("node") ?? -1;
-                    if (node >= 0) nodeToHb[node] = bone;
-                }
-
             JArray accessors = (JArray)gltf["accessors"];
             JArray views = (JArray)gltf["bufferViews"];
-            Dictionary<HumanBodyBones, Track> tracks = new Dictionary<HumanBodyBones, Track>();
-            float maxT = 0f;
-            JArray anims = (JArray)gltf["animations"];
-            if (anims != null && anims.Count > 0)
-            {
-                JObject a0 = (JObject)anims[0];
-                JArray channels = (JArray)a0["channels"]; JArray samplers = (JArray)a0["samplers"];
-                foreach (JToken chT in channels)
-                {
-                    JObject ch = (JObject)chT;
-                    string pathName = ch.SelectToken("target.path") != null ? (string)ch.SelectToken("target.path") : "";
-                    if (pathName != "rotation") continue;
-                    int node = ch.SelectToken("target.node").Value<int>();
-                    HumanBodyBones bone; if (!nodeToHb.TryGetValue(node, out bone)) continue;
-                    if (anim.GetBoneTransform(bone) == null) continue;
-                    JObject sm = (JObject)samplers[ch["sampler"].Value<int>()];
-                    float[] times = ReadFloats(accessors, views, bin, sm["input"].Value<int>(), 1);
-                    float[] quats = ReadFloats(accessors, views, bin, sm["output"].Value<int>(), 4);
-                    Track tr = new Track(); tr.hb = bone; tracks[bone] = tr;
-                    for (int k = 0; k < times.Length; k++)
-                    {
-                        Quaternion q = new Quaternion(quats[k * 4], quats[k * 4 + 1], quats[k * 4 + 2], quats[k * 4 + 3]);
-                        tr.Add(times[k], Conv(q, VRMA_SIGN));
-                        if (times[k] > maxT) maxT = times[k];
-                    }
-                }
-            }
+            SrcSkel skel = VrmaSkel(gltf, accessors, views, bin);
+            float maxT = skel.duration;
             string exprNote;
             List<BlendTrack> morphs = VrmaExpressions(gltf, accessors, views, bin, avatar, ref maxT, out exprNote);
-            PoseItem it = BuildItem(Path.GetFileNameWithoutExtension(path), tracks, morphs, maxT, anim);
-            report = "VRMA: mapped " + tracks.Count + " humanoid bones -> " + it.keyframes.Count + " keyframes (" + maxT.ToString("0.0") + "s)." + exprNote;
+            skel.duration = maxT;
+            string boneNote;
+            PoseItem it = RetargetSkel(skel, Path.GetFileNameWithoutExtension(path), avatar, anim, morphs, out boneNote);
+            report = "VRMA: " + it.keyframes.Count + " keyframes (" + maxT.ToString("0.0") + "s)." + boneNote + exprNote;
             return it;
         }
 

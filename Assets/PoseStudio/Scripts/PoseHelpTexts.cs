@@ -24,7 +24,7 @@ namespace PoseStudio
             new[] { "Button_NewToggle", "Makes a new toggle: a pose or look that you switch on and off, with a smooth fade in between." },
             new[] { "Button_NewAnim", "Makes a new animation: a pose that moves back and forth on its own while it is switched on." },
             new[] { "Button_RemoveItem", "Removes the item shown from the list. The saved file only changes when you press Save, so Reload brings it back until then." },
-            new[] { "Button_ImportAnim", "Brings in a motion file (.vmd, .bvh, .vrma or .glb) as a new animation. A .vmd opens a small window where you check it faces the right way." },
+            new[] { "Button_ImportAnim", "Brings in a motion file (.vmd, .bvh, .vrma, .glb or .fbx) as a new animation. An .fbx with several takes gives one animation per take. A .vmd opens a small window where you check it faces the right way." },
             new[] { "Button_ExportPoses", "Saves the items you tick into one file you can keep or share. Folders that hold them go along." },
             new[] { "Button_ImportPoses", "Loads items from a file made with Export Poses. If a name is already used, you choose to overwrite, keep both or skip." },
 
@@ -111,6 +111,15 @@ namespace PoseStudio
             new[] { "Slider_sclX", "Resizes the target along X. 1 is its normal size, 2 is double, 0 flattens it. Needs Scale ticked." },
             new[] { "Slider_sclY", "Resizes the target along Y. 1 is its normal size, 2 is double, 0 flattens it. Needs Scale ticked." },
             new[] { "Slider_sclZ", "Resizes the target along Z. 1 is its normal size, 2 is double, 0 flattens it. Needs Scale ticked." },
+            new[] { "Hdr_FixAxes", "For an animation that comes in sideways, mirrored or upside down. Swaps or inverts the axes every bone of this item turns and moves around. Try one button at a time while the item plays." },
+            new[] { "Ax_SwapXY", "Swaps the X and Y axes for every bone of this item: a turn around X becomes a turn around Y, and the other way round." },
+            new[] { "Ax_SwapYZ", "Swaps the Y and Z axes for every bone of this item." },
+            new[] { "Ax_SwapXZ", "Swaps the X and Z axes for every bone of this item." },
+            new[] { "Ax_FlipX", "Inverts X for every bone of this item: turns around X go the other way and moves along X go to the other side. Click again to undo." },
+            new[] { "Ax_FlipY", "Inverts Y for every bone of this item. Click again to undo." },
+            new[] { "Ax_FlipZ", "Inverts Z for every bone of this item. Click again to undo." },
+            new[] { "Ax_Reset", "Puts the axes back the way the file has them." },
+            new[] { "Ax_FromRest", "Where this item's bone turns start from. Rest pose: from the avatar's T-pose, so a whole-body animation from a file (VRMA, FBX) looks the way it was made, and tracking is ignored on those bones while it plays. On top of tracking: added to whatever tracking and VNyan already do, best for small hand-made moves. New VRMA and FBX imports start on rest pose." },
 
             // ----- blendshapes and materials -----
             new[] { "Hdr_Blend", "Blendshapes (changes of face or body shape), expression clips and Material Studio looks that this item switches on." },

@@ -63,6 +63,33 @@ namespace PoseStudio
             public Vector3 fitScale = Vector3.one;
             public Vector3 fitPos = Vector3.zero;
             public Quaternion fitRot = Quaternion.identity;                 // per-animation rotation strength
+
+            // Fix axes (see PoseItem.axisOrder): which file axis each axis reads, and its sign.
+            public bool axFix;
+            public int ax0, ax1, ax2;
+            public float sx = 1f, sy = 1f, sz = 1f;
+        }
+
+        static void AxisFixFor(PoseItem it, BoneBind b)
+        {
+            b.axFix = it.HasAxisFix();
+            if (!b.axFix) return;
+            string o = it.axisOrder != null ? it.axisOrder.ToUpperInvariant() : "XYZ";
+            if (!PoseItem.ValidAxisOrder(o)) o = "XYZ";
+            b.ax0 = o[0] - 'X'; b.ax1 = o[1] - 'X'; b.ax2 = o[2] - 'X';
+            b.sx = it.flipX ? -1f : 1f; b.sy = it.flipY ? -1f : 1f; b.sz = it.flipZ ? -1f : 1f;
+        }
+
+        static Vector3 AxisFixV(BoneBind b, Vector3 v)
+        {
+            return new Vector3(b.sx * v[b.ax0], b.sy * v[b.ax1], b.sz * v[b.ax2]);
+        }
+
+        // The same turn, about the swapped / inverted axis.
+        static Quaternion AxisFixQ(BoneBind b, Quaternion q)
+        {
+            Vector3 v = AxisFixV(b, new Vector3(q.x, q.y, q.z));
+            return new Quaternion(v.x, v.y, v.z, q.w);
         }
 
         class BoneGroup
@@ -71,6 +98,7 @@ namespace PoseStudio
             public bool engaged;
             public Vector3 basePos;
             public Quaternion baseRot;
+            public Quaternion restLocal = Quaternion.identity;   // the bone's rest turn, for fromRest items
             public Vector3 baseScale;
             public Vector3 lastScale = Vector3.one; // final scale this frame (for the late re-apply)
             public bool usesScale;                  // any active bind drives scale
@@ -437,6 +465,19 @@ namespace PoseStudio
                 restRot[all[i].name] = all[i].rotation;
                 restPos[all[i].name] = all[i].position;
             }
+            // The avatar's real rest pose, read from its skin (tracking has usually moved it by
+            // now). Items that play from the rest pose (imported VRMA and FBX) use this one.
+            AnimImport.AvatarRest(avatar, trueRot, truePos);
+        }
+
+        readonly Dictionary<Transform, Quaternion> trueRot = new Dictionary<Transform, Quaternion>();
+        readonly Dictionary<Transform, Vector3> truePos = new Dictionary<Transform, Vector3>();
+
+        Quaternion TrueRotOf(Transform tr)
+        {
+            Quaternion q;
+            if (tr != null && trueRot.TryGetValue(tr, out q)) return q;
+            return RestRotOf(tr);
         }
 
         Quaternion RestRotOf(Transform tr)
@@ -618,6 +659,7 @@ namespace PoseStudio
                         {
                             g = new BoneGroup();
                             g.t = tr;
+                            g.restLocal = Quaternion.Inverse(tr.parent != null ? TrueRotOf(tr.parent) : Quaternion.identity) * TrueRotOf(tr);
                             SetBodyFrame(g);
                             boneMap[tr] = g;
                             boneGroups.Add(g);
@@ -630,13 +672,14 @@ namespace PoseStudio
                         {
                             bind.retarget = true;
                             if (HasRigRot(it.rigRef, bt.bone))
-                                bind.rq = Quaternion.Inverse(RestRotOf(tr)) * RigRot(it.rigRef, bt.bone);
+                                bind.rq = Quaternion.Inverse(it.fromRest ? TrueRotOf(tr) : RestRotOf(tr)) * RigRot(it.rigRef, bt.bone);
                             bind.posScale = (GroupAdjust.GroupOf(bt.bone) == "Arms"
                                              || GroupAdjust.GroupOf(bt.bone) == "Hands") ? kArm : kBody;
                             bind.strength = it.adjust != null ? it.adjust.strength : 1f;
                         }
                         // the user's own per-group fit-up, which applies with or without a rigRef
                         FitFor(it, bt.bone, out bind.fitScale, out bind.fitPos, out bind.fitRot);
+                        AxisFixFor(it, bind);
                         g.binds.Add(bind);
                     }
 
@@ -673,6 +716,7 @@ namespace PoseStudio
                         {
                             g = new BoneGroup();
                             g.t = tr;
+                            g.restLocal = Quaternion.Inverse(tr.parent != null ? TrueRotOf(tr.parent) : Quaternion.identity) * TrueRotOf(tr);
                             SetBodyFrame(g);
                             boneMap[tr] = g;
                             boneGroups.Add(g);
@@ -1168,7 +1212,7 @@ namespace PoseStudio
                 BoneGroup g = boneGroups[gi];
                 if (g.t == null) continue;
 
-                float maxAmt = 0f;
+                float maxAmt = 0f, restAmt = 0f;
                 Vector3 sumPos = Vector3.zero;
                 Quaternion combRot = Quaternion.identity;
                 Vector3 combScale = Vector3.one;
@@ -1199,6 +1243,12 @@ namespace PoseStudio
                         offScl = PoseUtil.ToVector3(tg.Scl, Vector3.one);
                     }
 
+                    if (bind.axFix)
+                    {
+                        offRot = AxisFixQ(bind, offRot);
+                        offPos = AxisFixV(bind, offPos);
+                    }
+
                     if (bind.retarget)
                     {
                         offRot = bind.rq * offRot * Quaternion.Inverse(bind.rq);
@@ -1213,7 +1263,10 @@ namespace PoseStudio
                     if (tg.UsePosition)
                         sumPos += offPos * a;
                     if (tg.UseRotation)
+                    {
                         combRot = combRot * Quaternion.Slerp(Quaternion.identity, offRot, a);
+                        if (bind.rt.item.fromRest && a > restAmt) restAmt = a;
+                    }
                     if (tg.UseScale)
                     {
                         combScale = Vector3.Scale(combScale, Vector3.Lerp(Vector3.one, offScl, a));
@@ -1241,7 +1294,8 @@ namespace PoseStudio
                 if (g.bodyFrame)
                     localPos = Vector3.Scale(g.bodyRot * Vector3.Scale(sumPos, g.bodyScaleIn), g.bodyScaleOut);
                 g.t.localPosition = g.basePos + localPos;
-                g.t.localRotation = g.baseRot * combRot;
+                Quaternion from = restAmt > EPS ? Quaternion.Slerp(g.baseRot, g.restLocal, restAmt) : g.baseRot;
+                g.t.localRotation = from * combRot;
                 g.t.localScale = Vector3.Scale(g.baseScale, combScale);
                 g.usesScale = anyScale;
                 g.lastScale = g.t.localScale;

@@ -110,7 +110,7 @@ namespace PoseStudio
 
         const string BUTTON_NAME = "Pose Studio";
         const string CONFIG_FILE = "posestudio.json";
-        public const string VERSION = "v2.8.0";
+        public const string VERSION = "v2.8.1";
         // GitHub repo the update check reads (the old ...-BreastPhysics-PoseStudio name only redirects)
         public const string REPO = "alienware377/VNyan-PoseStudio";
 
@@ -346,6 +346,8 @@ namespace PoseStudio
             catch (Exception e) { Debug.LogWarning("[PoseStudio] material look button failed: " + e); }
             try { SetupTriggerUI(); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] trigger rows failed: " + e); }
+            try { SetupAxisFixUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] fix axes section failed: " + e); }
             try { FixFitHeading(); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] fit heading failed: " + e); }
             try { SetupFollowUI(); }
@@ -395,6 +397,10 @@ namespace PoseStudio
                 ws.minValue = -PoseApplier.BLEND_LIMIT;
                 ws.maxValue = PoseApplier.BLEND_LIMIT;
             }
+
+            Button imp = FindControl<Button>("Button_ImportAnim");
+            Text impText = imp != null ? imp.GetComponentInChildren<Text>(true) : null;
+            if (impText != null) impText.text = "Import Animation...  (.vmd / .bvh / .vrma / .fbx)";
 
             BuildSections();   // every row exists and is in place by now
             PoseUtil.FastDropdownScroll(window, 40f);
@@ -580,6 +586,7 @@ namespace PoseStudio
             public float hdrY, height;
             public bool open;
             public string baseText = "";
+            public UiSection parent;      // a fold inside another one (Fix axes inside Transform)
         }
 
         readonly List<UiSection> sections = new List<UiSection>();
@@ -618,6 +625,9 @@ namespace PoseStudio
                     cur.label = rt.name.Substring(4);
                     cur.hdr = rt.GetComponent<Text>();
                     cur.hdrY = rt.anchoredPosition.y;
+                    if (cur.label == "FixAxes")
+                        for (int s = sections.Count - 1; s >= 0; s--)
+                            if (sections[s].label == "Bone") { cur.parent = sections[s]; break; }
                     sections.Add(cur);
                     continue;
                 }
@@ -665,6 +675,8 @@ namespace PoseStudio
             for (int i = 0; i < sections.Count; i++)
             {
                 UiSection sec = sections[i];
+                bool parentShut = sec.parent != null && !sec.parent.open;
+                if (sec.hdr != null && sec.hdr.gameObject.activeSelf == parentShut) sec.hdr.gameObject.SetActive(!parentShut);
                 if (sec.hdr != null)
                 {
                     RectTransform h = sec.hdr.rectTransform;
@@ -681,12 +693,15 @@ namespace PoseStudio
                         if (rt.gameObject.activeSelf) rt.gameObject.SetActive(false);
                         continue;
                     }
-                    if (rt.gameObject.activeSelf != sec.open) rt.gameObject.SetActive(sec.open);
-                    if (sec.open)
+                    bool show = sec.open && !parentShut;
+                    if (rt.gameObject.activeSelf != show) rt.gameObject.SetActive(show);
+                    if (show)
                         rt.anchoredPosition = new Vector2(rt.anchoredPosition.x,
                             sec.rowY[r] + shift + (impHidden && sec.rowY[r] < -impTop - 0.5f ? impH : 0f));
                 }
-                if (!sec.open) shift += Mathf.Max(0f, sec.height - (sec.hdr != null ? 24f : 0f) - (impHere ? impH : 0f));
+                if (parentShut)   // the whole slot, down to the next heading
+                    shift += Mathf.Max(0f, (i + 1 < sections.Count ? sec.hdrY - sections[i + 1].hdrY : sec.height) - (impHere ? impH : 0f));
+                else if (!sec.open) shift += Mathf.Max(0f, sec.height - (sec.hdr != null ? 24f : 0f) - (impHere ? impH : 0f));
             }
             if (sectionContent != null)
                 sectionContent.sizeDelta = new Vector2(sectionContent.sizeDelta.x,
@@ -838,6 +853,7 @@ namespace PoseStudio
             SetSlider("tcurve", selectedItem.triggerCurve);
             SetSlider("tscale", selectedItem.triggerScale);
             RefreshFitSliders();
+            AxRefresh();
 
             suppressCallbacks = false;
 
@@ -1076,24 +1092,27 @@ namespace PoseStudio
         void OnNewToggle() { CreateItem("toggle"); }
         void OnNewAnim() { CreateItem("animation"); }
 
-        // ----- import animation (.vmd / .bvh / .vrma) -----
+        // ----- import animation (.vmd / .bvh / .vrma / .fbx) -----
         void OnImportAnimClicked()
         {
             if (boundAvatar == null || boundAnimator == null) { SetStatus("load a humanoid avatar first"); return; }
-            string path = NativeFileDialog.OpenFile("Import animation (MMD .vmd / .bvh / VRM .vrma)", null,
-                "Animation (*.vmd;*.bvh;*.vrma;*.glb;*.gltf)", "*.vmd;*.bvh;*.vrma;*.glb;*.gltf");
+            string path = NativeFileDialog.OpenFile("Import animation (MMD .vmd / .bvh / VRM .vrma / .fbx)", null,
+                "Animation (*.vmd;*.bvh;*.vrma;*.glb;*.gltf;*.fbx)", "*.vmd;*.bvh;*.vrma;*.glb;*.gltf;*.fbx");
             if (string.IsNullOrEmpty(path)) return;
 
             // MMD .vmd opens the live adjust dialog (orientation is finicky); others import directly.
             if (path.ToLowerInvariant().EndsWith(".vmd")) { StartMmdImport(path); return; }
 
             string report;
-            PoseItem it = AnimImport.Import(path, boundAvatar, boundAnimator, out report);
-            if (it == null) { SetStatus("import failed: " + report); return; }
+            List<PoseItem> got = AnimImport.ImportAll(path, boundAvatar, boundAnimator, out report);
+            if (got == null || got.Count == 0) { SetStatus("import failed: " + report); return; }
             if (config == null) config = new PoseConfig();
             if (config.items == null) config.items = new List<PoseItem>();
-            it.name = UniqueItemName(it.name);
-            config.items.Add(it);
+            foreach (PoseItem it in got)
+            {
+                it.name = UniqueItemName(it.name);
+                config.items.Add(it);
+            }
 
             Rebind();
             RefreshItemListKeepIndex(config.items.Count - 1);

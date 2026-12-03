@@ -18,8 +18,9 @@
 > This repo is now just Pose Studio. Already have all three installed? Nothing changes for you:
 > each installer only updates its own plugins.
 
-> **New in v2.8.0:** VRMA animations bring their facial expressions along, and moving or sizing a
-> mesh that rides on its own bone (a sword, a prop) now works.
+> **New in v2.8.1:** FBX animations import (every take, any bone naming), VRMA and FBX motion now
+> matches the file's bone directions on any avatar, and **Transform > Fix axes** turns a sideways
+> or mirrored animation the right way round.
 
 ---
 
@@ -167,7 +168,8 @@ model** sliders fine-tune it. It's offered once: if you delete or rename it, it 
 ### Importing animations
 
 **Import Animation...** loads a motion file, maps its bones onto your avatar's humanoid rig, and
-creates a keyframe animation item (rotation channels, resampled to 30 fps). Supported:
+creates a keyframe animation item (MMD and BVH resampled to 30 fps, VRMA and FBX at the file's own
+frame rate up to 60 fps). Supported:
 
 - **MMD `.vmd`:** Japanese bone names (センター, 上半身, 左腕, fingers, legs and so on) map to VRM
   humanoid bones through a built-in table, and **morphs map to blendshapes** by name. Because MMD's
@@ -175,10 +177,30 @@ creates a keyframe animation item (rotation channels, resampled to 30 fps). Supp
   avatar while you try orientation **presets (A to E)**, **Mirror L/R**, **Face 180°** and
   **Lay flat (±90°)** until it looks right, then **Keep this** or **Cancel**.
 - **BVH:** Mixamo, Rokoko and Blender joints (handles `mixamorig:` prefixes and common aliases).
-- **VRMA / `.glb` / `.gltf`:** reads the VRM animation humanoid map directly (close to 1:1).
+- **VRMA / `.glb` / `.gltf`:** reads the VRM animation humanoid map and the file's own rest pose,
+  so files exported from Blender (whose bones point every which way) play the right way round.
   **Expressions come along too:** preset ones (happy, aa, blink...) play your avatar's VRM clips
   (Joy, A, Blink...), custom ones play the clip or blendshape with the same name. Expressions
   your avatar lacks are still added and named in the status line, so you can point them elsewhere.
+- **FBX (binary or ASCII, FBX 2011 and newer):** every take in the file becomes its own item.
+  Nodes are evaluated the way Blender and the FBX SDK do it (rotation order, pre/post rotation,
+  pivots, scale, any unit or axis setting), the rest pose comes from the bind pose or the skin, and
+  animated face blendshapes come along when your avatar has shapes of the same name. Body bones are
+  found by your avatar's own bone names (an FBX of the same model), by name in any common style
+  (Mixamo, Blender/Rigify, Unreal, VRoid, 3ds Max, Source, DAZ, MMD) and, when the names say
+  nothing at all ("Bone.012"), by the skeleton's shape. Other animated bones (jaw, brows, hair,
+  tails) move too when your avatar has a bone with the same name.
+
+VRMA and FBX motion is carried over as each bone's turn away from the file's rest pose, so the
+two rigs' bone axes never have to match. Arms, legs, hands and fingers then copy the file's bone
+directions, so an A-pose file plays right on a T-pose avatar (and the other way round), and
+longer or shorter limbs still point where the file's do. Hips movement is scaled to your
+avatar's leg length. These items play from your avatar's rest pose rather than on top of
+tracking (**Transform > Fix axes > Start** switches that).
+
+If an animation still comes in sideways, mirrored or upside down, open **Transform > Fix axes**:
+**Swap** exchanges two axes and **Invert** flips one, for every bone of the item at once, while
+it plays. **Reset** puts them back. The setting is saved with the item.
 
 Only bones your rig actually has are driven; the status line says how many bones and morphs
 mapped. Then **Save**, and **Activate** to play.

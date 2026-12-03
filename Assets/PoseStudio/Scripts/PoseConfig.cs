@@ -407,6 +407,30 @@ namespace PoseStudio
 
         // Per-animation fit-up, by bone group. Empty means the animation plays as authored.
         public List<GroupAdjust> fit = new List<GroupAdjust>();
+
+        // Fix axes: every bone turn and move of this item is read with its axes swapped and/or
+        // inverted. axisOrder names, for X, Y and Z in turn, the axis of the file it takes.
+        public string axisOrder = "XYZ";
+        public bool flipX = false, flipY = false, flipZ = false;
+        public bool ShouldSerializeaxisOrder() { return HasAxisFix(); }
+        public bool ShouldSerializeflipX() { return flipX; }
+        public bool ShouldSerializeflipY() { return flipY; }
+        public bool ShouldSerializeflipZ() { return flipZ; }
+
+        // Play every bone of this item from the avatar's rest pose instead of on top of what
+        // tracking already does with it. Motion captured from a file (VRMA, FBX) holds the
+        // whole pose, so adding it to tracked arms would lower them twice.
+        public bool fromRest = false;
+        public bool ShouldSerializefromRest() { return fromRest; }
+        public static bool ValidAxisOrder(string o)
+        {
+            return o != null && o.Length == 3 && o.IndexOf('X') >= 0 && o.IndexOf('Y') >= 0 && o.IndexOf('Z') >= 0;
+        }
+        public bool HasAxisFix()
+        {
+            string o = axisOrder != null ? axisOrder.ToUpperInvariant() : "XYZ";
+            return (ValidAxisOrder(o) && o != "XYZ") || flipX || flipY || flipZ;
+        }
         // Hand tuning. `adjust` is the fallback for any avatar; `adjustPerRig` holds one entry
         // per model, keyed by the rig signature the plugin logs when it binds (limb lengths and
         // widths in centimetres). That way tuning a wide model cannot touch the model the
