@@ -39,6 +39,11 @@ namespace PoseStudio
             public int kfB;
             public float kfU;
             public bool paused;   // timeline editor transport/scrub hold
+            // Coming in from another item's last key: its own fade time and ease, standing on its
+            // first key until it is fully in.
+            public float keyFade;
+            public string keyEase;
+            public bool waitFirst;
 
             // Resolved blendshape-trigger source (when item.useTrigger).
             public SkinnedMeshRenderer trigR;
@@ -1134,7 +1139,7 @@ namespace PoseStudio
                     // (1 = authored timing, 0.5 = half speed, 2 = double), it was
                     // only wired into the wave mode below, so keyframe animations
                     // (incl. imported MMD/BVH/VRMA) ignored the slider entirely.
-                    if (!rt.paused && !rt.held) rt.phase += Mathf.Max(0f, it.speed) * dt;
+                    if (!rt.paused && !rt.held && !rt.waitFirst) rt.phase += Mathf.Max(0f, it.speed) * dt;
                     int loopTo = it.playOnce ? 0 : LoopStart(it.keyframes);
                     float once = it.playOnce ? OnceLength(it.keyframes, cycle) : 0f;
                     bool atEnd = it.playOnce && rt.phase >= once;
@@ -1151,25 +1156,25 @@ namespace PoseStudio
                         rt.kfU = 0f;
                         if (!rt.paused && !rt.held && rt.env >= 0.999f) EndOnce(rt);
                     }
-                    rt.amount = Mathf.Max(rt.env, rt.rule);
+                    rt.amount = Mathf.Max(EnvShown(rt), rt.rule);
                 }
                 else
                 {
                     rt.kfMode = false;
-                    if (!rt.held) rt.phase += Mathf.Max(0f, it.speed) * dt;
+                    if (!rt.held && !rt.waitFirst) rt.phase += Mathf.Max(0f, it.speed) * dt;
                     if (it.playOnce)
                     {
                         if (rt.phase >= 1f && !rt.held && rt.env >= 0.999f) EndOnce(rt);
                         rt.phase = Mathf.Min(rt.phase, 1f);
                     }
                     else rt.phase -= Mathf.Floor(rt.phase);
-                    rt.amount = Mathf.Max(rt.env, rt.rule) * Wave(it.waveform, rt.phase);
+                    rt.amount = Mathf.Max(EnvShown(rt), rt.rule) * Wave(it.waveform, rt.phase);
                 }
             }
             else
             {
                 rt.kfMode = false;
-                rt.amount = Mathf.Max(rt.env, rt.rule);
+                rt.amount = Mathf.Max(EnvShown(rt), rt.rule);
             }
         }
 
@@ -1195,8 +1200,9 @@ namespace PoseStudio
                 else
                 {
                     float target = it.active ? 1f : 0f;
-                    float bt = Mathf.Max(0.0001f, it.blendTime);
+                    float bt = Mathf.Max(0.0001f, rt.keyFade > 0f && it.active ? rt.keyFade : it.blendTime);
                     rt.env = Mathf.MoveTowards(rt.env, target, dt / bt);
+                    if (rt.keyFade > 0f && (!it.active || rt.env >= 1f)) { rt.keyFade = 0f; rt.keyEase = null; rt.waitFirst = false; }
                 }
             }
             UpdateHandoffs();
@@ -1526,6 +1532,11 @@ namespace PoseStudio
         // then OVERWRITES localScale on bones it squash/stretches, which are often the same
         // bones a pose scales (e.g. a "bigger chest" toggle on the breast root). Called from a
         // late-execution-order component so the pose's scale is the final word on those bones.
+        static float EnvShown(ItemRT rt)
+        {
+            return rt.keyEase != null ? EaseRemap(rt.keyEase, rt.env) : rt.env;
+        }
+
         static float EaseRemap(string ease, float u)
         {
             if (ease == "smooth") return u * u * (3f - 2f * u);
@@ -1541,6 +1552,8 @@ namespace PoseStudio
             return null;
         }
         public float GetPhase(PoseItem it) { ItemRT rt = FindRT(it); return rt != null ? rt.phase : 0f; }
+        // How far the item is faded in right now, 0 to 1.
+        public float GetStrength(PoseItem it) { ItemRT rt = FindRT(it); return rt != null ? rt.env : 0f; }
         public void SetPhase(PoseItem it, float seconds)
         { ItemRT rt = FindRT(it); if (rt != null) rt.phase = Mathf.Max(0f, seconds); }
         public bool GetPaused(PoseItem it) { ItemRT rt = FindRT(it); return rt != null && rt.paused; }

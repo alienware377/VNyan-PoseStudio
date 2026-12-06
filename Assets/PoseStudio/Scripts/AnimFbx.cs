@@ -715,6 +715,9 @@ namespace PoseStudio
                 if (hit != null) { bt.mesh = ""; bt.shape = hit; asShape++; outl.Add(bt); continue; }
                 hit = MatchName(clips, bt.shape);
                 if (hit != null) { bt.mesh = BlendTarget.VRM_CLIP; bt.shape = hit; asClip++; outl.Add(bt); continue; }
+                // kept, so Missing names can swap it to one this model has
+                bt.mesh = "";
+                outl.Add(bt);
                 missing.Add(bt.shape);
             }
             note = " Face: " + asShape + " blendshapes" + (asClip > 0 ? ", " + asClip + " as VRM clips" : "");

@@ -110,7 +110,7 @@ namespace PoseStudio
 
         const string BUTTON_NAME = "Pose Studio";
         const string CONFIG_FILE = "posestudio.json";
-        public const string VERSION = "v2.8.1";
+        public const string VERSION = "v2.9.0";
         // GitHub repo the update check reads (the old ...-BreastPhysics-PoseStudio name only redirects)
         public const string REPO = "alienware377/VNyan-PoseStudio";
 
@@ -229,6 +229,7 @@ namespace PoseStudio
                 Debug.Log("[PoseStudio] VRM clip control hooked into VNyan's expressions");
             }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] could not hook VRM clips: " + e.Message); }
+            SetupGraphTriggers();
             try { VNyanInterface.VNyanInterface.VNyanUI.registerPluginButton(BUTTON_NAME, this); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] registerPluginButton failed: " + e.Message); }
 
@@ -401,6 +402,10 @@ namespace PoseStudio
             Button imp = FindControl<Button>("Button_ImportAnim");
             Text impText = imp != null ? imp.GetComponentInChildren<Text>(true) : null;
             if (impText != null) impText.text = "Import Animation...  (.vmd / .bvh / .vrma / .fbx)";
+            try { SetupMissingUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] missing names button failed: " + e); }
+            try { SetupOneAnimUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] stop all row failed: " + e); }
 
             BuildSections();   // every row exists and is in place by now
             PoseUtil.FastDropdownScroll(window, 40f);
@@ -854,6 +859,7 @@ namespace PoseStudio
             SetSlider("tscale", selectedItem.triggerScale);
             RefreshFitSliders();
             AxRefresh();
+            UpdateMissingButton();
 
             suppressCallbacks = false;
 
@@ -1116,7 +1122,8 @@ namespace PoseStudio
 
             Rebind();
             RefreshItemListKeepIndex(config.items.Count - 1);
-            SetStatus(report + " Press Save to keep, then Activate to play.");
+            SetStatus(report + MissingAfterImport(got) + " Press Save to keep, then Activate to play.");
+            UpdateMissingButton();
         }
 
         // ----- MMD (.vmd) live-adjust import -----
@@ -1200,9 +1207,16 @@ namespace PoseStudio
 
         void ApplyMmd()
         {
-            if (mmdIndex >= 0 && mmdIndex < config.items.Count) config.items[mmdIndex].active = false;
+            string extra = "";
+            if (mmdIndex >= 0 && mmdIndex < config.items.Count)
+            {
+                config.items[mmdIndex].active = false;
+                extra = MissingAfterImport(new List<PoseItem> { config.items[mmdIndex] });
+                Rebind();
+            }
             CloseBrowser();
-            SetStatus("MMD animation imported. Press Save to keep, then Activate to play.");
+            SetStatus("MMD animation imported." + extra + " Press Save to keep, then Activate to play.");
+            UpdateMissingButton();
             mmdRaw = null; mmdIndex = -1;
         }
 
@@ -2645,6 +2659,7 @@ namespace PoseStudio
 
         void Update()
         {
+            GraphTriggerTick();
             SafetyTick();
             RowMenuTick();
             RuleTick();
@@ -3140,12 +3155,14 @@ namespace PoseStudio
         void OnAddBoneClicked()
         {
             if (selectedItem == null) { SetStatus("select or create an item first"); return; }
+            swapFor = null;
             OpenBrowser("bone");
         }
 
         void OnAddBlendClicked()
         {
             if (selectedItem == null) { SetStatus("select or create an item first"); return; }
+            swapFor = null;
             OpenBrowser("blend");
         }
 
@@ -3153,6 +3170,7 @@ namespace PoseStudio
         {
             if (browserWindow == null) { SetStatus("browser unavailable (prefab missing)"); return; }
             browserMode = mode;
+            if (mode != "bone" && mode != "blend") swapFor = null;
             browserWindow.SetActive(true);
             browserWindow.transform.SetAsLastSibling();
             if (browserTitle != null)
@@ -3177,8 +3195,12 @@ namespace PoseStudio
                     browserTitle.text = "Import: some names already exist";
                 else if (mode == "mmdadjust")
                     browserTitle.text = "MMD Import: adjust orientation (previews live)";
+                else if (mode == "missing")
+                    browserTitle.text = "Missing names: swap to this model's";
                 else
                     browserTitle.text = "Model Bones: pick one to add";
+                if (swapFor != null && (mode == "bone" || mode == "blend"))
+                    browserTitle.text = "Pick what '" + swapFor.label + "' should use";
                 FitTitleFont(browserTitle, browserTitleSize);   // keep it clear of the X
             }
             EnsureAvatar();
@@ -3187,6 +3209,7 @@ namespace PoseStudio
 
         void CloseBrowser()
         {
+            swapFor = null;
             if (browserWindow != null) browserWindow.SetActive(false);
         }
 
@@ -3304,6 +3327,7 @@ namespace PoseStudio
         {
             if (pendingImport == null) { CloseBrowser(); return; }
             int added = 0, replaced = 0, skipped = 0;
+            List<PoseItem> landed = new List<PoseItem>();
             Dictionary<string, string> nameOf = new Dictionary<string, string>();   // name in the file -> name here
             HashSet<string> collide = importCollisions != null ? new HashSet<string>(importCollisions) : new HashSet<string>();
             for (int i = 0; i < pendingImport.Count; i++)
@@ -3311,15 +3335,16 @@ namespace PoseStudio
                 PoseItem it = pendingImport[i]; if (it == null) continue;
                 bool clash = collide.Contains(it.name);
                 string fileName = it.name ?? "";
-                if (!clash) { config.items.Add(it); added++; nameOf[fileName] = it.name; continue; }
+                if (!clash) { config.items.Add(it); added++; nameOf[fileName] = it.name; landed.Add(it); continue; }
                 if (mode == "overwrite")
                 {
                     nameOf[fileName] = it.name;
                     int idx = -1;
                     for (int j = 0; j < config.items.Count; j++) if (config.items[j] != null && config.items[j].name == it.name) { idx = j; break; }
                     if (idx >= 0) { config.items[idx] = it; replaced++; } else { config.items.Add(it); added++; }
+                    landed.Add(it);
                 }
-                else if (mode == "keepboth") { it.name = UniqueItemName(it.name); config.items.Add(it); added++; nameOf[fileName] = it.name; }
+                else if (mode == "keepboth") { it.name = UniqueItemName(it.name); config.items.Add(it); added++; nameOf[fileName] = it.name; landed.Add(it); }
                 else { skipped++; }
             }
             FollowImported(pendingImport, nameOf);
@@ -3334,7 +3359,8 @@ namespace PoseStudio
                 + (replaced > 0 ? ", " + replaced + " overwritten" : "")
                 + (skipped > 0 ? ", " + skipped + " skipped" : "")
                 + (newGroups > 0 ? ", " + newGroups + " new group(s)" : "")
-                + (newSets > 0 ? ", " + newSets + " new only-one set(s)" : "") + ". Save to keep.");
+                + (newSets > 0 ? ", " + newSets + " new only-one set(s)" : "") + "." + MissingAfterImport(landed) + " Save to keep.");
+            UpdateMissingButton();
         }
 
         const float ROW_H = 22f;
@@ -3369,6 +3395,15 @@ namespace PoseStudio
             }
 
             float y = 0f;
+            if (browserMode == "missing") { BuildMissingTree(ref y); browserContent.sizeDelta = new Vector2(0f, y); return; }
+            if (swapFor != null && (browserMode == "bone" || browserMode == "blend"))
+            {
+                GameObject back = NewRow("Miss_Back", y);
+                MakeRuntimeButton(back.transform, "<  Back to missing names", INDENT, 0f, 1000f, ROW_H + 2f,
+                    new Color(0.25f, 0.3f, 0.42f, 1f), new Color(0.95f, 0.95f, 0.95f, 1f), 13,
+                    delegate { swapFor = null; OpenBrowser("missing"); });
+                y += ROW_H + 8f;
+            }
             if (browserMode == "look") BuildLookRows(ref y);
             else if (browserMode == "blend" || browserMode == "trigger") BuildBlendTree(ref y);
             else if (browserMode == "mesh" || browserMode == "hidemesh" || browserMode == "vismesh" || browserMode == "importantmesh") BuildMeshTree(ref y);
@@ -3423,6 +3458,7 @@ namespace PoseStudio
         void OnBonePicked(Transform bone)
         {
             if (bone == null || selectedItem == null) return;
+            if (swapFor != null) { SwapPicked(PoseMissing.BoneNameFor(bone, boundAnimator), null, true); return; }
             if (selectedItem.bones == null) selectedItem.bones = new List<BoneTarget>();
 
             BoneTarget bt = new BoneTarget();
@@ -3589,7 +3625,7 @@ namespace PoseStudio
         {
             // VRM blendshape clips first: the expressions most avatars are driven by. Not offered
             // as a trigger source, which reads raw mesh weights.
-            if (browserMode == "blend") BuildLookRows(ref y);
+            if (browserMode == "blend" && swapFor == null) BuildLookRows(ref y);
             if (browserMode == "blend")
             {
                 List<string> clipNames = VrmClipNames();
@@ -3675,12 +3711,14 @@ namespace PoseStudio
         // A blendshape leaf was clicked: route to "add as target" or "set as trigger source".
         void OnBlendLeafPicked(SkinnedMeshRenderer r, string shape)
         {
+            if (swapFor != null && browserMode == "blend") { if (r != null) SwapPicked(shape, r.name, false); return; }
             if (browserMode == "trigger") OnTriggerSourcePicked(r, shape);
             else OnBlendPicked(r, shape);
         }
 
         void OnClipPicked(string clip)
         {
+            if (swapFor != null) { SwapPicked(clip, BlendTarget.VRM_CLIP, false); return; }
             if (string.IsNullOrEmpty(clip) || selectedItem == null) return;
             if (selectedItem.blendshapes == null) selectedItem.blendshapes = new List<BlendTarget>();
             BlendTarget bt = new BlendTarget();
@@ -3798,6 +3836,7 @@ namespace PoseStudio
             boundAnimator = av.GetComponentInChildren<Animator>();
             Rebind();
             Debug.Log("[PoseStudio] bound to avatar '" + av.name + "'");
+            UpdateMissingButton();
         }
 
         void Rebind()

@@ -12,6 +12,7 @@ namespace PoseStudio
     {
         Dropdown offPlayDropdown;
         Toggle playOnceToggle;
+        Toggle followByKeyToggle;
         readonly List<string> offPlayNames = new List<string>();   // row -> name ("" = nothing)
 
         // ========================= the switching =========================
@@ -125,6 +126,12 @@ namespace PoseStudio
             outs.Add(it);
             applier.BeginHandoff(next, outs);
             applier.BeginSwap(next, outs);
+            if (it.followByKey && it.useKeyframes && it.keyframes != null && it.keyframes.Count > 0)
+            {
+                PoseKeyframe last = it.keyframes[it.keyframes.Count - 1];
+                float secs = last != null ? last.seconds / Mathf.Max(0.01f, it.speed) : 0f;
+                if (secs > 0.001f) applier.KeyHandoff(next, secs, last.ease);
+            }
             SetStatus("'" + it.name + "' is off, playing '" + next.name + "'" + ImpSaid());
             return true;
         }
@@ -210,14 +217,14 @@ namespace PoseStudio
             if (!TopLeft(fade) || !TopLeft(wave) || !TopLeft(tog) || !TopLeft(hdr.rectTransform)) return;
 
             float hd = -hdr.rectTransform.anchoredPosition.y;
-            const float ROW1 = 36f, ROW2 = 30f;
+            const float ROW1 = 36f, ROW2 = 30f, ROW3 = 30f;
             for (int i = 0; i < content.childCount; i++)
             {
                 RectTransform r = content.GetChild(i) as RectTransform;
                 if (r != null && -r.anchoredPosition.y >= hd - 0.5f)
-                    r.anchoredPosition = new Vector2(r.anchoredPosition.x, r.anchoredPosition.y - ROW1 - ROW2);
+                    r.anchoredPosition = new Vector2(r.anchoredPosition.x, r.anchoredPosition.y - ROW1 - ROW2 - ROW3);
             }
-            content.sizeDelta = new Vector2(content.sizeDelta.x, content.sizeDelta.y + ROW1 + ROW2);
+            content.sizeDelta = new Vector2(content.sizeDelta.x, content.sizeDelta.y + ROW1 + ROW2 + ROW3);
 
             GameObject dg = (GameObject)Instantiate(wave.gameObject, content, false);
             dg.name = "Dropdown_OffPlay";
@@ -248,8 +255,18 @@ namespace PoseStudio
             Text tl = tg.GetComponentInChildren<Text>(true);
             if (tl != null) tl.text = "Play once, then switch off";
 
+            GameObject kg = (GameObject)Instantiate(tog.gameObject, content, false);
+            kg.name = "Toggle_FollowByKey";
+            kg.GetComponent<RectTransform>().anchoredPosition = new Vector2(left, -(top + ROW1 + ROW2));
+            followByKeyToggle = kg.GetComponent<Toggle>();
+            followByKeyToggle.onValueChanged = new Toggle.ToggleEvent();
+            followByKeyToggle.isOn = false;
+            Text kl = kg.GetComponentInChildren<Text>(true);
+            if (kl != null) kl.text = "Blend into it over the last key's time";
+
             offPlayDropdown.onValueChanged.AddListener(OnOffPlayPicked);
             playOnceToggle.onValueChanged.AddListener(OnPlayOnceToggled);
+            followByKeyToggle.onValueChanged.AddListener(OnFollowByKeyToggled);
         }
 
         // Fills the rows from the shown item. Never changes the item.
@@ -286,6 +303,7 @@ namespace PoseStudio
             offPlayDropdown.value = at;
             offPlayDropdown.RefreshShownValue();
             if (playOnceToggle != null) playOnceToggle.isOn = selectedItem.playOnce;
+            if (followByKeyToggle != null) followByKeyToggle.isOn = selectedItem.followByKey;
             suppressCallbacks = was;
         }
 
@@ -297,6 +315,21 @@ namespace PoseStudio
             if (t == null) SetStatus("nothing plays when '" + selectedItem.name + "' is turned off. Save to keep");
             else SetStatus("turning off '" + selectedItem.name + "' plays '" + t.name + "'"
                 + (t.type == "animation" && !t.playOnce ? " (it keeps going: tick Play once on it to make it stop)" : "") + ". Save to keep");
+        }
+
+        void OnFollowByKeyToggled(bool on)
+        {
+            if (suppressCallbacks || selectedItem == null) return;
+            selectedItem.followByKey = on;
+            PoseItem t = FollowTarget(selectedItem);
+            string into = t != null ? "'" + t.name + "'" : "its When off, play item";
+            float secs = selectedItem.useKeyframes && selectedItem.keyframes != null && selectedItem.keyframes.Count > 0 && selectedItem.keyframes[selectedItem.keyframes.Count - 1] != null
+                ? selectedItem.keyframes[selectedItem.keyframes.Count - 1].seconds : 0f;
+            if (on && secs <= 0.001f)
+                SetStatus("'" + selectedItem.name + "' has no last key time, so " + into + " still uses its own Fade Time. Save to keep");
+            else
+                SetStatus(on ? "'" + selectedItem.name + "' blends into " + into + " over its last key's time (" + secs.ToString("0.##") + " s). Save to keep"
+                             : into + " fades in over its own Fade Time again. Save to keep");
         }
 
         void OnPlayOnceToggled(bool on)
@@ -330,6 +363,7 @@ namespace PoseStudio
             public float inStart;
             public readonly List<ItemRT> outs = new List<ItemRT>();
             public readonly List<float> outStart = new List<float>();
+            public string ease;      // a handover timed by a last key: that key's ease
         }
 
         readonly List<Handoff> handoffs = new List<Handoff>();
@@ -395,7 +429,7 @@ namespace PoseStudio
                     ItemRT o = h.outs[k];
                     if (!dead && items.Contains(o) && !o.item.active)
                     {
-                        o.env = h.outStart[k] * (1f - u);
+                        o.env = h.outStart[k] * (1f - (h.ease != null ? EaseRemap(h.ease, u) : u));
                         o.held = u < 1f;
                         if (u < 1f) continue;
                     }
@@ -413,6 +447,19 @@ namespace PoseStudio
             PoseKeyframe last = ks[ks.Count - 1];
             if (ks.Count < 2) return cycle;
             return Mathf.Max(0f, cycle - (last != null ? Mathf.Max(0f, last.seconds) : 0f));
+        }
+
+        // The incoming item of a handover comes in over `seconds` with `ease`, standing on its
+        // first key until it is fully in.
+        public void KeyHandoff(PoseItem incoming, float seconds, string ease)
+        {
+            ItemRT rt = RtOf(incoming);
+            if (rt == null || seconds <= 0f) return;
+            rt.keyFade = seconds;
+            rt.keyEase = string.IsNullOrEmpty(ease) ? "linear" : ease;
+            rt.waitFirst = true;
+            for (int s = 0; s < handoffs.Count; s++)
+                if (handoffs[s].inRt == rt) handoffs[s].ease = rt.keyEase;
         }
 
         void EndOnce(ItemRT rt)

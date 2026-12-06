@@ -177,6 +177,7 @@ namespace PoseStudio
         string HelpTextFor(Transform ctl)
         {
             string n = ctl.name;
+            if (n.StartsWith("PoseStudioBrowser") && swapFor != null && (browserMode == "bone" || browserMode == "blend")) return PoseHelpTexts.Lookup("Browser_swap");
             if (n.StartsWith("PoseStudioBrowser")) return PoseHelpTexts.Lookup("Browser_" + browserMode);
             if (n == "Sw_Picker" && swRuleItem != null) return PoseHelpTexts.Lookup("Sw_Picker_rule");
             if (n == "Sw_Picker") return PoseHelpTexts.Lookup(swSuggestMode ? "Sw_Picker_suggest" : "Sw_Picker");

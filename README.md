@@ -18,9 +18,9 @@
 > This repo is now just Pose Studio. Already have all three installed? Nothing changes for you:
 > each installer only updates its own plugins.
 
-> **New in v2.8.1:** FBX animations import (every take, any bone naming), VRMA and FBX motion now
-> matches the file's bone directions on any avatar, and **Transform > Fix axes** turns a sideways
-> or mirrored animation the right way round.
+> **New in v2.9.0:** node graphs can play, stop and toggle items (channel point redeems), **One
+> animation at a time** and **Stop all animations**, **Missing names** swaps bones and blendshapes
+> your model lacks for its own, and a follow-up animation can blend in over the last key's time.
 
 ---
 
@@ -141,6 +141,10 @@ right-click it to turn it on or off without opening it. See [Folders and sets](#
 
 - **When off, play:** another item that starts when this one is turned off, for example putting a
   sword away. The body keeps the last pose until the other one has faded in.
+- **Blend into it over the last key's time:** normally the next item fades in over its own Fade
+  Time while this one fades out. With this ticked, the handover takes this item's last keyframe
+  time and ease instead, and the next item stands on its first keyframe until it is fully in, so
+  the last pose glides into the next item's first pose just like two keyframes. Then it plays on.
 - **Play once, then switch off** (animations): plays from the first key to the last and stops.
 - **Turn on with...:** this item is on by itself while all the items you tick are on, and fades along
   with them. Its own Activate box stays as you set it.
@@ -148,6 +152,37 @@ right-click it to turn it on or off without opening it. See [Folders and sets](#
   on, toggles that hide one of them are turned off. Turn such a toggle on again by hand and it
   stays on. Toggles that are on only through *Turn on with* or that follow a blendshape are left
   alone, and the status line names them.
+
+### One animation at a time, Stop all
+
+By default several animations can play together (a dance and a tail wag, say). **One animation
+at a time** (the button under Export / Import Poses) changes that: turning an animation on, by
+its box, hotkey, the list menu or a node graph, takes over from the animations that were on. They
+hold their pose and give way exactly as the new one comes in, so the body never drops back to its
+rest pose in between. Toggles are never switched off, and an animation that is taken over does
+not start its *When off, play* item.
+
+**Stop all animations** fades out every animation that is on, each over its own Fade Time.
+Toggles stay as they are.
+
+### Node graphs (channel point redeems and more)
+
+A VNyan node graph can switch items with a **Call Trigger** node:
+
+| Trigger name | What it does |
+|---|---|
+| `PoseStudio:Play:<item name>` | Turns the item on. If it is a *Play once* animation that is still running, it plays again right after, once per extra Play (up to 10 waiting) |
+| `PoseStudio:On:<item name>` | Turns the item on, leaves it alone if it already is |
+| `PoseStudio:Off:<item name>` | Turns the item off (`Stop` works too) |
+| `PoseStudio:Toggle:<item name>` | Flips it, like its hotkey |
+| `PoseStudio:StopAll` | Fades out every animation that is on (toggles stay). Handy right before a graph plays a VNyan animation |
+| `PoseStudio:OneAnimation:On` | Sets *One animation at a time* (also `:Off` and `:Toggle`) |
+
+The item name can also go in the node's first text field, with the trigger named just
+`PoseStudio:Play` (and so on). Names are matched exactly first, then ignoring upper and lower
+case. A trigger works like the hotkey, so *Only one at a time* sets and important meshes apply.
+For a redeem that plays a move once per redeem, tick **Play once** on the animation and call
+`PoseStudio:Play:<item name>` from the redeem's graph.
 
 ### Restore unsaved
 
@@ -204,6 +239,23 @@ it plays. **Reset** puts them back. The setting is saved with the item.
 
 Only bones your rig actually has are driven; the status line says how many bones and morphs
 mapped. Then **Save**, and **Activate** to play.
+
+### Missing names
+
+An animation or pose made on another model often names bones and blendshapes yours does not
+have (`Eyelid_ClosedL` where your face has `eyeBlinkLeft`, `Eyebrow_L` where your rig has
+`Brow.L`). **Missing names** beside Import Animation lists them for the selected item, with the
+count on the button. Each one shows the closest name your model has and how alike they are:
+**Use** takes it, **Pick...** opens your model's bone or blendshape list to choose one yourself
+(VRM expression clips included), and **Undo** puts the old name back. **Auto-match** swaps every
+close match at once, each of your bones and shapes used once.
+
+Matching reads names the way people write them: camelCase, `_L` / `.L` / `Left`, VRoid `Fcl_`
+names, ARKit names, VRChat visemes, Mixamo and Blender prefixes and the common MMD morphs, and
+treats words like blink and close, sorrow and sad, or eyebrow and brow as the same. **Careful**
+only takes close names, **Loose** also takes weaker guesses. With **Auto-match after an import**
+on (the default), imported animations and pose files are matched straight away and the status
+line says how many names were swapped and how many are left.
 
 ### Sharing poses (export and import)
 

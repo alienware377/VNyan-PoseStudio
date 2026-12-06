@@ -108,6 +108,10 @@ namespace PoseStudio
         List<PoseItem> SwitchOthers(PoseItem it)
         {
             List<PoseItem> off = SwitchPartners(it);
+            // One animation at a time: the other animations hand over to this one. They do not
+            // start their own When off, play items, this one is taking over.
+            List<PoseItem> anims = OneAnimPartners(it, off);
+            for (int i = 0; i < anims.Count; i++) { off.Add(anims[i]); anims[i].seenActive = 1; }
             if (off.Count > 0)
             {
                 for (int i = 0; i < off.Count; i++)
@@ -116,6 +120,7 @@ namespace PoseStudio
                     SwSync(off[i]);
                 }
                 applier.BeginSwap(it, off);
+                if (anims.Count > 0) applier.BeginHandoff(it, anims);
                 RefreshSwitchUI();
             }
             ImportantOthers(it, off);

@@ -28,6 +28,19 @@ namespace PoseStudio
         // Names of the animations that ship with the plugin which were already offered once,
         // so a deleted or renamed one is not added back on the next load.
         public List<string> bundledOffered = new List<string>();
+
+        // Missing names (see PoseMissing.cs): swap bones and shapes an imported animation names
+        // but the model lacks for the closest ones it has, right after the import. Loose accepts
+        // weaker guesses.
+        public bool autoMatchMissing = true;
+        public bool matchLoose = false;
+        public bool ShouldSerializeautoMatchMissing() { return !autoMatchMissing; }
+        public bool ShouldSerializematchLoose() { return matchLoose; }
+
+        // Turning an animation on takes over from the other animations that are on (see
+        // PoseOneAnim.cs). Off by default: several animations may play together.
+        public bool oneAnimation = false;
+        public bool ShouldSerializeoneAnimation() { return oneAnimation; }
     }
 
     // Common surface for anything that offsets a Transform (a bone or a mesh object).
@@ -55,6 +68,9 @@ namespace PoseStudio
         public float[] position = { 0f, 0f, 0f }; // local position OFFSET (metres)
         public float[] rotation = { 0f, 0f, 0f }; // local euler OFFSET (degrees)
         public float[] scale = { 1f, 1f, 1f };    // local scale MULTIPLIER (1 = unchanged)
+        // The name this target had before it was swapped to one the model has, for Undo.
+        public string was = null;
+        public bool ShouldSerializewas() { return !string.IsNullOrEmpty(was); }
 
         [JsonIgnore] public string TargetName { get { return bone; } }
         [JsonIgnore] public bool UsePosition { get { return usePosition; } }
@@ -104,6 +120,9 @@ namespace PoseStudio
         public string mesh;          // SkinnedMeshRenderer name (empty = search every mesh)
         public string shape;         // blendshape name
         public float weight = 100f;  // 0..100 target weight at full strength
+        // "mesh::shape" before it was swapped to one the model has, for Undo.
+        public string was = null;
+        public bool ShouldSerializewas() { return !string.IsNullOrEmpty(was); }
     }
 
     // A single transform/blendshape channel's value WITHIN one keyframe's pose. The `id`
@@ -359,6 +378,10 @@ namespace PoseStudio
         public bool playOnce = false;
         public bool ShouldSerializeoffPlay() { return !string.IsNullOrEmpty(offPlay); }
         public bool ShouldSerializeplayOnce() { return playOnce; }
+        // The handover to offPlay takes this item's last key time and ease, and the next item
+        // waits on its first key until it is fully in: last pose to first pose like any two keys.
+        public bool followByKey = false;
+        public bool ShouldSerializefollowByKey() { return followByKey; }
 
         // ----- Turn on with (see PoseRule.cs) -----
         // Names of other items. While all of them are on this one is on too, as strong as the

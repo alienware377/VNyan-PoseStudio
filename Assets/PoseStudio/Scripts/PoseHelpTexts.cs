@@ -25,6 +25,9 @@ namespace PoseStudio
             new[] { "Button_NewAnim", "Makes a new animation: a pose that moves back and forth on its own while it is switched on." },
             new[] { "Button_RemoveItem", "Removes the item shown from the list. The saved file only changes when you press Save, so Reload brings it back until then." },
             new[] { "Button_ImportAnim", "Brings in a motion file (.vmd, .bvh, .vrma, .glb or .fbx) as a new animation. An .fbx with several takes gives one animation per take. A .vmd opens a small window where you check it faces the right way." },
+            new[] { "Button_StopAll", "Fades out every animation that is on, each over its own Fade Time. Toggles stay as they are, and When off, play items do not start. A node graph can do the same with a Call Trigger node named PoseStudio:StopAll, for example right before it plays a VNyan animation." },
+            new[] { "Button_OneAnim", "On: turning an animation on (its box, hotkey, the list menu or a node graph) takes over from the animations that were on. They hold their pose and give way as the new one comes in. Toggles are never switched off. Off (the default): several animations can play together. A node graph can set it with PoseStudio:OneAnimation:On, :Off or :Toggle." },
+            new[] { "Button_FixMissing", "Lists the bones and blendshapes this item names that your model does not have, for example from an animation made on another model. Swap each one to one your model has: take the suggested name, pick one yourself, or let Auto-match do them all. The number is how many are missing." },
             new[] { "Button_ExportPoses", "Saves the items you tick into one file you can keep or share. Folders that hold them go along." },
             new[] { "Button_ImportPoses", "Loads items from a file made with Export Poses. If a name is already used, you choose to overwrite, keep both or skip." },
 
@@ -59,7 +62,7 @@ namespace PoseStudio
 
             // ----- the item itself -----
             new[] { "Input_Name", "The name of this item. Type a new name and press Enter. Its folders and hotkey follow the new name." },
-            new[] { "Button_AssignHotkey", "Press it, then press the key you want (hold Ctrl, Shift or Alt for a combination). Esc cancels. The key then turns this item on and off, even when VNyan is in the background." },
+            new[] { "Button_AssignHotkey", "Press it, then press the key you want (hold Ctrl, Shift or Alt for a combination). Esc cancels. The key then turns this item on and off, even when VNyan is in the background. A VNyan node graph can do the same with a Call Trigger node named PoseStudio:Play:<item name> (also On, Off and Toggle), for example from a channel point redeem." },
             new[] { "Button_ClearHotkey", "Removes the hotkey from this item." },
             new[] { "Toggle_Active", "Turns this item on or off right now. Its hotkey does the same. If the item is in an Only one at a time set, turning it on turns the others in that set off. It has no effect while a blendshape decides how strongly the item shows." },
             new[] { "Toggle_Anim", "Makes this item an animation that moves back and forth on a loop, instead of a pose you hold on or off." },
@@ -73,6 +76,7 @@ namespace PoseStudio
             new[] { "Dropdown_Wave", "The shape of the back and forth for animations that do not use keyframes: smooth sine, straight triangle, or pulse (half on, half off). Keyframe animations ignore it." },
             new[] { "Slider_speed", "Without keyframes: how many back and forth cycles per second. With keyframes: how fast the whole animation plays (1 is as made, 2 is double speed, 0 stops it)." },
             new[] { "Dropdown_OffPlay", "Another item that starts when this one is turned off, for example putting a sword away. The body keeps this item's last pose until the other one has faded in. Turning this item back on stops the other one." },
+            new[] { "Toggle_FollowByKey", "For an item with When off, play: the handover takes this item's last keyframe time and ease instead of the next item's Fade Time, and the next one stands on its first keyframe until it is fully in. So the last pose glides into the next item's first pose like two keyframes, then it plays on." },
             new[] { "Toggle_PlayOnce", "For animations: plays from the first keyframe to the last one, then switches itself off. Off means it loops." },
             new[] { "Button_TurnOnWith", "Link this item to others: while all of them are on, this one turns on by itself, and it goes off again as soon as one of them is off. It fades along with them. Its own on and off box stays as you set it: ticked by hand it simply stays on." },
             new[] { "Dropdown_RuleMode", "How strong it gets while its items fade. Weakest: as strong as the weakest of them. Multiplied: their strengths multiplied, so it comes in later (half and half gives a quarter)." },
@@ -163,6 +167,10 @@ namespace PoseStudio
             new[] { "Browser_trigger", "Pick the blendshape that will drive this item. Open a mesh with + and press a shape. The item then follows that shape's amount." },
             new[] { "Browser_export", "Tick the items to put in the file, then press the green Export button at the top." },
             new[] { "Browser_importconflict", "Some imported items have the same name as items you already have. Choose what to do with them. Nothing changes until you choose." },
+            new[] { "Browser_missing", "Bones and blendshapes this item names that your model does not have. Use takes the suggested name (the % is how alike the names are), Pick... lets you choose from your model's list, and Undo puts an old name back. Green suggestions are close enough for Auto-match." },
+            new[] { "Browser_swap", "Press the bone, blendshape or expression clip the missing name should use from now on. Back to missing names returns to the list without changing anything." },
+            new[] { "Miss_Auto", "Auto-match swaps every missing name that has a close enough match, best matches first, using each of your model's bones and shapes once. Matching: Careful only takes close names, Loose also takes weaker guesses." },
+            new[] { "Miss_OnImport", "When on, every animation or pose file you import gets its missing names matched straight away, the same way Auto-match does. The status line says how many were matched and how many are left." },
             new[] { "Browser_mmdadjust", "A motion file from MMD was loaded and is playing on your model. Try the choices until it looks right, then press Keep this, or cancel the import." },
             new[] { "Export_Do", "Asks where to save, then writes the ticked items into one file. Folders that hold them go along." },
             new[] { "Act_Overwrite*", "Replaces your items that have the same names with the imported ones." },
