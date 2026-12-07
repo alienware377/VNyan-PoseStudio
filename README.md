@@ -18,9 +18,9 @@
 > This repo is now just Pose Studio. Already have all three installed? Nothing changes for you:
 > each installer only updates its own plugins.
 
-> **New in v2.9.0:** node graphs can play, stop and toggle items (channel point redeems), **One
-> animation at a time** and **Stop all animations**, **Missing names** swaps bones and blendshapes
-> your model lacks for its own, and a follow-up animation can blend in over the last key's time.
+> **New in v2.10.0:** the green **Update** badge can now install the new version for you: click it,
+> press **Install update**, and it finishes when VNyan closes. (v2.9.0 added node graph triggers,
+> **One animation at a time**, **Stop all animations** and **Missing names**.)
 
 ---
 
@@ -183,6 +183,15 @@ The item name can also go in the node's first text field, with the trigger named
 case. A trigger works like the hotkey, so *Only one at a time* sets and important meshes apply.
 For a redeem that plays a move once per redeem, tick **Play once** on the animation and call
 `PoseStudio:Play:<item name>` from the redeem's graph.
+
+### Updating
+
+When a newer release is out, a green **Update vX** badge shows next to the window's close button.
+Click it and choose **Install update**: Pose Studio downloads the zip from the release, checks it,
+and a small helper copies the new files in when you close VNyan (Windows asks for permission once if
+VNyan is in Program Files). The badge then reads *Restart VNyan to finish*. **What's new** opens the
+release page, and running `install.bat` from the zip still works as before. The update replaces the
+plugin's DLL and `.vnobj`; the `builtin` folder is only changed by `install.bat`.
 
 ### Restore unsaved
 
