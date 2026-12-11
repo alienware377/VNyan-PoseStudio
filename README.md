@@ -18,10 +18,11 @@
 > This repo is now just Pose Studio. Already have all three installed? Nothing changes for you:
 > each installer only updates its own plugins.
 
-> **New in v2.11.0:** **Props**: an item can now put VNyan prop files (`.vnprop`) such as a hat,
-> glasses or a beard on a bone while it is on, so one switch changes an outfit and its props. The
-> window also opens where you left it, and dropdown lists are easier to read. (v2.10.0 added
-> one-click updates from the green **Update** badge.)
+> **New in v2.12.0:** **Favourites**: press the star on a pose to put it in a row of big one-click
+> buttons at the top of the window, with an optional small floating Favourites window. There are
+> also **Back up** and **Restore** buttons for your saved settings. (v2.11.0 added **Props**, a
+> window that opens where you left it and easier to read dropdowns; v2.10.0 added one-click
+> updates from the green **Update** badge.)
 
 ---
 
