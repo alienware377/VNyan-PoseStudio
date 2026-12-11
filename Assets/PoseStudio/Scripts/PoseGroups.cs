@@ -106,6 +106,7 @@ namespace PoseStudio
         // Called after a pose is removed. A second pose with the same name keeps its place.
         void ForgetInGroups(string name)
         {
+            ForgetInFavs(name);
             ForgetInSets(name);
             ForgetInFollow(name);
             if (config == null || config.groups == null || HasItemNamed(name)) return;
@@ -119,6 +120,7 @@ namespace PoseStudio
         // Called after a pose is renamed, so it stays in its groups.
         void RenameInGroups(string was, string now)
         {
+            RenameInFavs(was, now);
             RenameInSets(was, now);
             RenameInFollow(was, now);
             RenameInRules(was, now);
@@ -836,6 +838,7 @@ namespace PoseStudio
             float keepY = treeContent.anchoredPosition.y;
             for (int i = treeContent.childCount - 1; i >= 0; i--)
                 Destroy(treeContent.GetChild(i).gameObject);
+            favTreeStars.Clear();
 
             float w = treeW - 8f - TREE_BAR_W;
             float y = 0f, selY = -1f;
@@ -904,9 +907,10 @@ namespace PoseStudio
             PoseItem cap = it;
             bool sel = it == selectedItem;
             GameObject row = TreeRow(y, w, sel);
-            GameObject btn = TreeButton(row.transform, ItemLabel(it), indent, w - indent, sel ? Color.white : TREE_ITEM,
+            GameObject btn = TreeButton(row.transform, ItemLabel(it), indent, w - indent - FAV_TREE_STAR - 4f, sel ? Color.white : TREE_ITEM,
                 sel ? FontStyle.Bold : FontStyle.Normal, delegate { PickItem(cap); });
             btn.AddComponent<PoseRowClick>().onRight = delegate(PointerEventData e) { OpenRowMenu(cap, e); };
+            FavTreeStar(row.transform, it, w - FAV_TREE_STAR - 2f);
             y += TREE_ROW_H;
         }
 

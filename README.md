@@ -169,6 +169,24 @@ not start its *When off, play* item.
 **Stop all animations** fades out every animation that is on, each over its own Fade Time.
 Toggles stay as they are.
 
+### Favourites
+
+Put the poses you switch on and off all the time one click away. Press the **star** on a pose
+to add it: the **Add to favourites** row under the Name box, or the star at the end of a row in
+the pose list. Up to 12 favourites show as big buttons in a row at the top of the window (three
+to a row, wrapping onto more rows). A button turns its pose on or off with the pose's own fade,
+exactly like its hotkey, and lights up green while the pose is on (a darker green when it is on
+through *Turn on with*). A pose that follows a blendshape is greyed out, since its switch does
+nothing.
+
+**Favourites window: On** (the button under Stop all animations) opens a small floating window with
+just those buttons, so you can keep it on screen with the main window closed. Drag it where you
+like; its place is remembered. The window's X turns it off again.
+
+The list is saved with **Save** as `settings.favourites` in `posestudio.json`, a plain list of pose
+names, and `settings.favMini` is the Favourites window switch. Files without them load as no
+favourites. Renaming a pose keeps its star, and removing a pose takes it out of the list.
+
 ### Node graphs (channel point redeems and more)
 
 A VNyan node graph can switch items with a **Call Trigger** node:
@@ -206,6 +224,13 @@ so VNyan keeps running smoothly while it happens. It goes to a separate file,
 pressed Save, a **Restore unsaved** button shows up between Reload and Save the next time; it also
 undoes an accidental Reload. The copy it offers is set aside, so clicking around first can't
 replace it. Press **Save** afterwards to keep what you restored.
+
+### Back up and Restore
+
+The small **Back up** and **Restore** buttons on the bottom row copy `posestudio.json` into
+`PluginBackups\PoseStudio` (the newest 20 are kept). Back up copies the saved file, so press Save
+first if you want your latest edits in it. Restore lists the newest 10; the chosen one is put in
+place the next time VNyan starts.
 
 ### The bundled Hip Sway Dance
 

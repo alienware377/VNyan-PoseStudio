@@ -233,6 +233,7 @@ namespace PoseStudio
             try { VNyanInterface.VNyanInterface.VNyanUI.registerPluginButton(BUTTON_NAME, this); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] registerPluginButton failed: " + e.Message); }
 
+            PluginChrome.ApplyPendingRestore("PoseStudio", BackupPaths());
             ResolveConfigPath();
             LoadConfig();
             SetupWindow();
@@ -339,6 +340,8 @@ namespace PoseStudio
             hotkeyLabel = FindControl<Text>("Label_Hotkey");
             assignHotkeyButton = FindControl<Button>("Button_AssignHotkey");
 
+            try { FavSetupRow(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] favourites star row failed: " + e); }
             EnsureFitRows();
             try { SetupGroupsUI(); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] groups section failed: " + e); }
@@ -409,6 +412,8 @@ namespace PoseStudio
             catch (Exception e) { Debug.LogWarning("[PoseStudio] missing names button failed: " + e); }
             try { SetupOneAnimUI(); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] stop all row failed: " + e); }
+            try { FavSetupWindowButton(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] favourites window button failed: " + e); }
 
             BuildSections();   // every row exists and is in place by now
             PoseUtil.FastDropdownScroll(window, 40f);
@@ -516,6 +521,7 @@ namespace PoseStudio
             {
                 PluginChrome.EnsureCloseX(wrt, OnCloseClicked, uiFont);
                 PluginChrome.HideOtherClose(wrt, "Button_Close");
+                PluginChrome.AddBackupButtons(window, "PoseStudio", BackupPaths(), null);
                 windowTitle = FindControl<Text>("Title");
                 if (windowTitle != null)
                 {
@@ -526,6 +532,8 @@ namespace PoseStudio
                 }
             }
 
+            try { FavSetupBar(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] favourites bar failed: " + e); }
             try { StyleAfter(); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] window style failed: " + e); }
 
@@ -807,6 +815,7 @@ namespace PoseStudio
             if (opts.Count > 0) SelectItem(0);
             else { selectedItem = null; selectedBone = null; selectedBlend = null; listeningForHotkey = false; UpdateHotkeyLabel(); TrigRefresh(); }
             RefreshGroupLists();
+            FavRefreshAll();
         }
 
         void OnItemSelected(int index)
@@ -833,6 +842,7 @@ namespace PoseStudio
             RefreshBlendList();
             RefreshIKList();
             RefreshGroupUI();
+            FavPush();
         }
 
         void PushItemToUI()
@@ -2668,6 +2678,7 @@ namespace PoseStudio
             RowMenuTick();
             RuleTick();
             HelpTick();
+            FavTick();
             if (!ReferenceEquals(boundAvatar, clipGuardAvatar)) { clipGuardAvatar = boundAvatar; clipGuardRuns = 0; }
             if (clipGuardRuns < 10 && Time.unscaledTime - lastClipGuard > 3f)
             {
@@ -3854,6 +3865,12 @@ namespace PoseStudio
 
         // ========================= config IO =========================
 
+        // What Back up / Restore copies: the config only (not the skeleton dump).
+        string[] BackupPaths()
+        {
+            return new[] { Path.Combine(Application.persistentDataPath, CONFIG_FILE) };
+        }
+
         void ResolveConfigPath()
         {
             string vnyanRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
@@ -3909,6 +3926,7 @@ namespace PoseStudio
                 if (parsed.items == null) parsed.items = new List<PoseItem>();
                 if (parsed.groups == null) parsed.groups = new List<PoseGroup>();
                 parsed.groups.RemoveAll(delegate(PoseGroup g) { return g == null; });
+                TidyFavourites(parsed);
                 for (int i = 0; i < parsed.groups.Count; i++)
                     if (parsed.groups[i].members == null) parsed.groups[i].members = new List<string>();
                 // Older configs predate meshes/keyframes, make sure no list is null.

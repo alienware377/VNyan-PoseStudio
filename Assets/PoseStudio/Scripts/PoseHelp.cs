@@ -27,7 +27,7 @@ namespace PoseStudio
         static readonly HashSet<string> HELP_NO = new HashSet<string>
         {
             "Button_CloseX", "Button_Close", "Button_BoneClose", "Button_TLClose",
-            "Tree_Opener", "Btn_TrigFold", "Grp_Prev", "Grp_Next", "Sw_Prev", "Sw_Next"
+            "Tree_Opener", "Btn_TrigFold", "Grp_Prev", "Grp_Next", "Sw_Prev", "Sw_Next", "Fav_Btn", "Fav_Star"
         };
 
         // buttons a little too narrow for their words and a chip: made this much wider (to the right)

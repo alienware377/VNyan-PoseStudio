@@ -41,6 +41,14 @@ namespace PoseStudio
         // PoseOneAnim.cs). Off by default: several animations may play together.
         public bool oneAnimation = false;
         public bool ShouldSerializeoneAnimation() { return oneAnimation; }
+
+        // Favourites (see PoseFavourites.cs): item names shown as one-click buttons at the top of
+        // the window (up to 12), and whether the small floating Favourites window is open.
+        // Left out of the file while unused, and an older file without them loads as none.
+        public List<string> favourites = new List<string>();
+        public bool favMini = false;
+        public bool ShouldSerializefavourites() { return favourites != null && favourites.Count > 0; }
+        public bool ShouldSerializefavMini() { return favMini; }
     }
 
     // Common surface for anything that offsets a Transform (a bone or a mesh object).

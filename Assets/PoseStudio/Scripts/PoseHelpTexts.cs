@@ -19,8 +19,10 @@ namespace PoseStudio
 
             // ----- the item list -----
             new[] { "Dropdown_Item", "The item you are editing. Press it to open your folder list, then click a pose to edit it. Right-click a pose in that list to turn it on or off without opening it." },
-            new[] { "Tree_Panel", "Your folders and poses. Click a folder to open or shut it (the number is how many poses it holds). Click a pose to edit it, or right-click it to turn it on or off. Poses in no folder are listed at the bottom. Click anywhere else to close the list." },
+            new[] { "Tree_Panel", "Your folders and poses. Click a folder to open or shut it (the number is how many poses it holds). Click a pose to edit it, or right-click it to turn it on or off. Poses in no folder are listed at the bottom. The star at the end of a row adds that pose to your favourites. Click anywhere else to close the list." },
             new[] { "Tree_MenuToggle", "Turns this pose on or off right now, like its Activate box, without opening it. It is greyed out while a blendshape decides how strongly the pose shows." },
+            new[] { "Button_FavStar", "Adds the item shown to your favourites, or takes it out again. Favourites show as big one-click buttons at the top of this window (12 at most), and in the small Favourites window if you turn that on. A button lights up while its item is on. Press Save to keep the list." },
+            new[] { "Button_FavWindow", "On: a small Favourites window with just your favourite buttons floats on screen, even while this window is closed. Drag it where you like, it remembers its place. Off: the buttons only show at the top of this window. Press Save to keep the switch." },
             new[] { "Button_NewToggle", "Makes a new toggle: a pose or look that you switch on and off, with a smooth fade in between." },
             new[] { "Button_NewAnim", "Makes a new animation: a pose that moves back and forth on its own while it is switched on." },
             new[] { "Button_RemoveItem", "Removes the item shown from the list. The saved file only changes when you press Save, so Reload brings it back until then." },
