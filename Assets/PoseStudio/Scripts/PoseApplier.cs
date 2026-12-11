@@ -593,8 +593,9 @@ namespace PoseStudio
             Ended.Clear();
             unhidden.Clear();
             impWatch.Clear();
+            propBinds.Clear();
 
-            if (avatar == null) return;
+            if (avatar == null) { HideProps(); return; }
             rigSignature = RigSignature(
                 BoneSpan("LeftUpperLeg", "LeftLowerLeg") + BoneSpan("LeftLowerLeg", "LeftFoot"),
                 BoneSpan("LeftUpperArm", "LeftLowerArm") + BoneSpan("LeftLowerArm", "LeftHand"),
@@ -934,6 +935,7 @@ namespace PoseStudio
             ResolveRules();
             ResolveImportant();
             BindVis(allRends, hideMap);
+            try { BindProps(); } catch (System.Exception e) { Debug.LogWarning("[PoseStudio] props: " + e); }
 
             // One-time: dump the avatar's REST skeleton + blendshape names so an external
             // retargeter can compute axis-agnostic bone rotations (no per-rig axis guessing).
@@ -1455,6 +1457,9 @@ namespace PoseStudio
                 ApplyVisible(g);
             }
             if (unhideShared.Count > 0) { RemoveFromSharedHidden(unhideShared); unhideShared.Clear(); }
+
+            // 5) Props on bones.
+            ApplyProps();
         }
 
         // Tells Material Studio which looks are on this frame, oldest item first.
@@ -1769,6 +1774,7 @@ namespace PoseStudio
                 g.state = 0;
                 g.byVis = false;
             }
+            HideProps();
         }
     }
 

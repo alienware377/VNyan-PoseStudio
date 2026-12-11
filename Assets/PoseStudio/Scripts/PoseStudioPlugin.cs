@@ -110,7 +110,7 @@ namespace PoseStudio
 
         const string BUTTON_NAME = "Pose Studio";
         const string CONFIG_FILE = "posestudio.json";
-        public const string VERSION = "v2.10.0";
+        public const string VERSION = "v2.11.0";
         // GitHub repo the update check reads (the old ...-BreastPhysics-PoseStudio name only redirects)
         public const string REPO = "alienware377/VNyan-PoseStudio";
 
@@ -294,6 +294,7 @@ namespace PoseStudio
             UpdateIdle();          // sample tracked head BEFORE we pose; auto start/stop idle anim
             FollowTick();          // what was switched off may start its follow-up
             applier.Apply(dt);
+            PropTick();
             FollowEnded();
             SampleAppliedHead();   // remember what we wrote so next frame can tell tracker vs us
         }
@@ -359,6 +360,8 @@ namespace PoseStudio
             catch (Exception e) { Debug.LogWarning("[PoseStudio] important meshes rows failed: " + e); }
             try { SetupVisUI(); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] show / hide rows failed: " + e); }
+            try { SetupPropsUI(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] props section failed: " + e); }
             try { StylePre(); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] window style (rows) failed: " + e); }
 
@@ -868,6 +871,7 @@ namespace PoseStudio
             FollowPush();
             RulePush();
             ImpPush();
+            PropPush();
             listeningForHotkey = false;
             UpdateHotkeyLabel();
         }

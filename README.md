@@ -18,9 +18,10 @@
 > This repo is now just Pose Studio. Already have all three installed? Nothing changes for you:
 > each installer only updates its own plugins.
 
-> **New in v2.10.0:** the green **Update** badge can now install the new version for you: click it,
-> press **Install update**, and it finishes when VNyan closes. (v2.9.0 added node graph triggers,
-> **One animation at a time**, **Stop all animations** and **Missing names**.)
+> **New in v2.11.0:** **Props**: an item can now put VNyan prop files (`.vnprop`) such as a hat,
+> glasses or a beard on a bone while it is on, so one switch changes an outfit and its props. The
+> window also opens where you left it, and dropdown lists are easier to read. (v2.10.0 added
+> one-click updates from the green **Update** badge.)
 
 ---
 
@@ -81,6 +82,9 @@ The two types differ only in how they're driven:
 Click a section heading to fold it open or shut. Every option has a small blue **?**: press it for a
 short explanation, press it again to close it. The global **On** switch for all of Pose Studio sits
 in the title bar, next to the X.
+
+The window opens where you last left it (or at a free spot the first time) and stays on screen.
+Dropdown lists use larger, easier to read rows.
 
 The **Item** box opens your list of poses, sorted into folders. Click a pose to edit it, or
 right-click it to turn it on or off without opening it. See [Folders and sets](#folders-and-sets).
@@ -322,6 +326,26 @@ still count as "you're there", default `0.02`) and `bundledOffered` (bundled ani
 offered once).
 
 Bone and mesh names accept Unity humanoid names (`Head`, `LeftHand`, ...) or the model's own names.
+
+### Props
+
+An item can show **VNyan prop files** (`.vnprop`, the files VNyan's own Props panel loads) while it
+is on: a hat, glasses, a beard, something held in a hand. Open the **Props** section of the item:
+
+- **+ Prop File...** picks a `.vnprop` file. It starts on the **Head** bone exactly as it was built.
+- **Bone** is the bone the prop sits on and moves with (Head for hats and glasses, a hand for
+  something held). Humanoid names and the model's own bone names both work.
+- **Move / Turn / Size** move, turn and size it from where it was built: metres (X to the side,
+  Y up, Z forward), degrees, and a size multiplier. **Reset Offsets** puts it back as built.
+  **Remove Prop** takes it out of the item.
+- **Retry File** tries the file again, for example after a missing file was put back. A file that
+  changed needs a new file name, because each file is read once per VNyan run.
+
+Pose Studio loads the props itself and saves them with the item, so they come back after a
+restart and after an avatar reload, and they follow the item's switch, its hotkey and node graph
+triggers. A prop that is also loaded in VNyan's Props panel is shared, not loaded twice. Material
+Studio looks in the same item switch together with it, so one toggle can change an outfit and add
+its props.
 
 ### Inverse kinematics (IK)
 

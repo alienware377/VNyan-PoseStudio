@@ -482,6 +482,23 @@ namespace PoseStudio
         // ----- Inverse kinematics -----
         // 2-bone IK goals (feet/hands) applied after FK each frame while this item is active.
         public List<IKGoal> ikGoals = new List<IKGoal>();
+
+        // Props (see PoseProps.cs): VNyan prop files shown on a bone while this item is on.
+        public List<PropTarget> props = null;
+        public bool ShouldSerializeprops() { return props != null && props.Count > 0; }
+    }
+
+    // A VNyan prop file (.vnprop, an AssetBundle holding a "vnyanprop" GameObject) that this item
+    // shows on a bone. Zero offsets put the prop's origin on the bone with the avatar's own axes
+    // and size, so a prop modelled around that bone in avatar space fits as it is.
+    public class PropTarget
+    {
+        public string name = "prop";
+        public string file = "";                  // full path of the .vnprop file
+        public string bone = "Head";              // humanoid bone name, or any transform name
+        public float[] position = { 0f, 0f, 0f }; // metres, avatar axes
+        public float[] rotation = { 0f, 0f, 0f }; // degrees
+        public float[] scale = { 1f, 1f, 1f };    // multiplier
     }
 
     // A folder in the item list. Members are item names, so reordering never shifts a group; a

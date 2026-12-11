@@ -134,6 +134,18 @@ namespace PoseStudio
             new[] { "Slider_weight", "How strongly the chosen blendshape, clip or look is applied when the item is fully on, in percent. 100 is its normal full amount. It can go from minus 1000 to 1000." },
 
             // ----- inverse kinematics -----
+            new[] { "Hdr_Props", "Things like a hat, glasses or a beard that this item puts on your model while it is on. Each one sits on a bone and moves with it. Pose Studio loads the prop files itself, so they come back after a restart. Works together with Material Studio looks in the same item, so one switch changes the outfit and its props." },
+            new[] { "Dropdown_Prop", "The props in this item. Pick one to edit it." },
+            new[] { "Button_AddProp", "Pick a VNyan prop file (.vnprop) to show while this item is on. It starts on the Head bone exactly as it was built." },
+            new[] { "Button_RemoveProp", "Takes the chosen prop out of this item. Press Save to keep the change." },
+            new[] { "Input_PropName", "A name for the chosen prop, so you can tell them apart in the list." },
+            new[] { "Dropdown_PropBone", "The bone the prop sits on and moves with. Head for hats, glasses and beards, a hand for something held." },
+            new[] { "Input_PropPos*", "Moves the prop away from its bone, in metres: X is sideways, Y is up, Z is forward. 0 keeps it where it was built." },
+            new[] { "Input_PropRot*", "Turns the prop around X, Y and Z, in degrees. 0 keeps it as it was built." },
+            new[] { "Input_PropScl*", "Makes the prop bigger or smaller along X, Y and Z. 1 is its built size." },
+            new[] { "Button_PropReset", "Puts the chosen prop back on its bone exactly as it was built: no move, no turn, size 1." },
+            new[] { "Button_PropReload", "Tries the prop file again, for example after a missing file was put back. A changed file needs a new file name, because each file is read once per VNyan run." },
+            new[] { "Prop_Info", "Which file the chosen prop comes from and whether it is showing right now." },
             new[] { "Hdr_IK", "Inverse kinematics (IK) pins a hand or foot in place while the body moves, bending the arm or leg to keep it there. Each pin is one limb." },
             new[] { "Dropdown_IKGoal", "The pins in this item. Pick one to edit it." },
             new[] { "Button_AddIK", "Adds a new pin to this item. Then fill in its three bones and its space below." },

@@ -7,6 +7,7 @@
 -reference:"C:\Program Files\VNyan\VNyan_Data\Managed\System.Core.dll"
 -reference:"C:\Program Files\VNyan\VNyan_Data\Managed\UnityEngine.CoreModule.dll"
 -reference:"C:\Program Files\VNyan\VNyan_Data\Managed\UnityEngine.AnimationModule.dll"
+-reference:"C:\Program Files\VNyan\VNyan_Data\Managed\UnityEngine.AssetBundleModule.dll"
 -reference:"C:\Program Files\VNyan\VNyan_Data\Managed\UnityEngine.UI.dll"
 -reference:"C:\Program Files\VNyan\VNyan_Data\Managed\UnityEngine.UIModule.dll"
 -reference:"C:\Program Files\VNyan\VNyan_Data\Managed\UnityEngine.TextRenderingModule.dll"
@@ -46,3 +47,5 @@
 "Assets\PoseStudio\Scripts\PoseKeyVis.cs"
 "Assets\PoseStudio\Scripts\PoseRule.cs"
 "Assets\PoseStudio\Scripts\PoseImportant.cs"
+
+"Assets\PoseStudio\Scripts\PoseProps.cs"
