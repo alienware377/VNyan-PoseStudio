@@ -139,7 +139,7 @@ namespace PoseStudio
             }
         }
 
-        static bool helpArrowWarned;
+        static bool helpArrowWarned, helpTopWarned;
 
         // Room for the chip beside the control's own words: a typed text ends before it, and a
         // button that is too narrow for both gets a little wider.
@@ -340,20 +340,91 @@ namespace PoseStudio
             catch (System.Exception) { return false; }
         }
 
-        // A window's own title chip: the shared rule with the window as the control, so the bubble opens beside the window
-        // (right, else left) and never over the window or its buttons. False leaves the old placement to run.
+        // A window's own title chip: the bubble opens beside its window (right, else left, else under or over it), where
+        // it covers neither that window nor another Pose Studio window. The shared rule goes first; when it has no free
+        // spot it falls back to placing the bubble inside the window, so its answer is only taken when it is clear of
+        // every window. Then a search of our own around the window; with no free spot at all, the one that covers the
+        // owner window least. False leaves the old placement to run.
         static bool HelpSpotWindow(RectTransform b, RectTransform window, RectTransform chip)
         {
             try
             {
-                Vector3 tl;
-                if (window == null || !PluginChrome.BubblePlace(chip, window, window, b.rect.width, b.rect.height, out tl)) return false;
+                List<Rect> windows = HelpWindowRects(b, window);
+                Rect owner = WorldRect(window);
+                float s = Mathf.Max(0.0001f, b.lossyScale.x);
+                float bw = b.rect.width * s, bh = b.rect.height * s;
+                float z = chip.position.z;
                 b.pivot = new Vector2(0f, 1f);
-                tl.z = chip.position.z;
-                b.position = tl;
+
+                Vector3 tl;
+                if (PluginChrome.BubblePlace(chip, window, window, b.rect.width, b.rect.height, out tl))
+                {
+                    Rect r = Rect.MinMaxRect(tl.x, tl.y - bh, tl.x + bw, tl.y);
+                    if (HelpClear(r, windows)) { tl.z = z; b.position = tl; return true; }
+                }
+
+                Transform pt = b.parent;
+                RectTransform canvasRt = pt != null && pt.GetComponentInParent<Canvas>() != null ? pt.GetComponentInParent<Canvas>().rootCanvas.transform as RectTransform : null;
+                Rect cv = canvasRt != null ? WorldRect(canvasRt) : new Rect(-100000f, -100000f, 200000f, 200000f);
+                float gap = 6f * s, m = 4f * s;
+                List<Vector2> spots = new List<Vector2>();
+                // right, left (level with the top, then with the bottom), under, over (level with the left, then the right)
+                spots.Add(new Vector2(owner.xMax + gap, owner.yMax));
+                spots.Add(new Vector2(owner.xMin - gap - bw, owner.yMax));
+                spots.Add(new Vector2(owner.xMax + gap, owner.yMin + bh));
+                spots.Add(new Vector2(owner.xMin - gap - bw, owner.yMin + bh));
+                spots.Add(new Vector2(owner.xMin, owner.yMin - gap));
+                spots.Add(new Vector2(owner.xMax - bw, owner.yMin - gap));
+                spots.Add(new Vector2(owner.xMin, owner.yMax + gap + bh));
+                spots.Add(new Vector2(owner.xMax - bw, owner.yMax + gap + bh));
+                Vector2 best = Vector2.zero; float bestCover = float.MaxValue; bool have = false;
+                for (int i = 0; i < spots.Count; i++)
+                {
+                    Rect r = Rect.MinMaxRect(spots[i].x, spots[i].y - bh, spots[i].x + bw, spots[i].y);
+                    bool inside = r.xMin >= cv.xMin + m && r.xMax <= cv.xMax - m && r.yMin >= cv.yMin + m && r.yMax <= cv.yMax - m;
+                    if (inside && HelpClear(r, windows)) { best = spots[i]; have = true; bestCover = 0f; break; }
+                    if (!inside) continue;
+                    float cover = HelpOverlap(r, owner) * 4f;
+                    for (int k = 0; k < windows.Count; k++) cover += HelpOverlap(r, windows[k]);
+                    if (cover < bestCover) { bestCover = cover; best = spots[i]; have = true; }
+                }
+                if (!have) return false;
+                b.position = new Vector3(best.x, best.y, z);
                 return true;
             }
             catch (System.Exception) { return false; }
+        }
+
+        // The open Pose Studio windows next to the bubble (world rectangles), the owner window included.
+        static List<Rect> HelpWindowRects(RectTransform b, RectTransform owner)
+        {
+            List<Rect> l = new List<Rect>();
+            Transform layer = b.parent;
+            if (layer == null) return l;
+            for (int i = 0; i < layer.childCount; i++)
+            {
+                RectTransform c = layer.GetChild(i) as RectTransform;
+                if (c == null || c == b || !c.gameObject.activeInHierarchy || c.GetComponent<PoseWindowDrag>() == null) continue;
+                l.Add(WorldRect(c));
+            }
+            Rect o = WorldRect(owner);
+            bool has = false;
+            for (int i = 0; i < l.Count; i++) if (Mathf.Abs(l[i].xMin - o.xMin) < 0.01f && Mathf.Abs(l[i].yMax - o.yMax) < 0.01f) has = true;
+            if (!has) l.Add(o);
+            return l;
+        }
+
+        static bool HelpClear(Rect r, List<Rect> windows)
+        {
+            for (int i = 0; i < windows.Count; i++) if (r.Overlaps(windows[i])) return false;
+            return true;
+        }
+
+        static float HelpOverlap(Rect a, Rect b)
+        {
+            float w = Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin);
+            float h = Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin);
+            return w > 0f && h > 0f ? w * h : 0f;
         }
 
         static void HelpKeepInside(RectTransform b, RectTransform canvasRt)
@@ -442,6 +513,16 @@ namespace PoseStudio
         {
             if (helpPopup == null) return;
             if (helpOwner == null || !helpOwner.gameObject.activeInHierarchy) { HelpClose(); return; }
+            // a window pressed while the bubble is open comes to the front: the bubble stays above every window
+            try
+            {
+                Transform bt = helpPopup.transform;
+                if (bt.parent != null && bt.GetSiblingIndex() != bt.parent.childCount - 1) bt.SetAsLastSibling();
+            }
+            catch (System.Exception e)
+            {
+                if (!helpTopWarned) { helpTopWarned = true; Debug.LogWarning("[PoseStudio] help bubble to front: " + e.Message); }
+            }
             bool over = HelpBubbleContains(Input.mousePosition);
             helpIdleT = over ? 0f : helpIdleT + Time.unscaledDeltaTime;
             if (helpIdleT > BUBBLE_IDLE) { HelpClose(); return; }
