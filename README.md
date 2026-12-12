@@ -84,9 +84,10 @@ Click a section heading to fold it open or shut; Pose Studio remembers which one
 Every option has a small blue **?**: press it for a short explanation, press it again to close it.
 The global **On** switch for all of Pose Studio sits in the title bar, next to the X.
 
-No window is ever taller than your screen. When the list does not fit, it scrolls: use the slim bar
-at the right edge or the mouse wheel anywhere over the window. The same goes for the side lists, the
-bone and shape lists and the small Favourites window.
+The window is about three quarters of your screen tall at most. When the list does not fit, it scrolls:
+use the slim bar at the right edge or the mouse wheel anywhere over the window. Drag the small grip at the
+bottom edge to make the window taller or shorter; Pose Studio remembers the height. The side lists, the bone
+and shape lists and the small Favourites window follow the same rule.
 
 The window opens where you last left it (or at a free spot the first time) and stays on screen.
 Dropdown lists use larger, easier to read rows.

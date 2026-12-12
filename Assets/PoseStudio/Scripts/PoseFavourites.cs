@@ -462,7 +462,7 @@ namespace PoseStudio
             float h = FAV_MINI_HEAD + body;
             // never taller than the screen: what does not fit scrolls
             RectTransform cvr = favMiniRt.parent as RectTransform;
-            if (cvr != null && cvr.rect.height > 50f) h = Mathf.Min(h, Mathf.Max(FAV_MINI_HEAD + 60f, cvr.rect.height - CAP_MARGIN));
+            if (cvr != null && cvr.rect.height > 50f) h = Mathf.Min(h, Mathf.Max(FAV_MINI_HEAD + 60f, PluginChrome.HeightLimit(favMiniRt, capOpts)));
             favMiniRt.sizeDelta = new Vector2(w, h);          // the middle stays put, so the saved place still fits
             RectTransform tr = favMiniTitle.rectTransform;
             tr.sizeDelta = new Vector2(w - 20f - (PluginChrome.XInset + PluginChrome.XSize + 4f) - HELP_HEAD, tr.sizeDelta.y);

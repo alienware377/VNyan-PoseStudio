@@ -840,6 +840,7 @@ namespace PoseStudio
             if (sectionContent != null)
                 sectionContent.sizeDelta = new Vector2(sectionContent.sizeDelta.x,
                     Mathf.Max(80f, sectionContentH - shift - (impHidden ? impH : 0f)));
+            if (winCap != null) winCap.Apply();       // the window is as tall as its rows need, up to its limit
         }
 
         T FindControl<T>(string name) where T : Component
@@ -3254,6 +3255,10 @@ namespace PoseStudio
             // the X, and OpenBrowser steps its font down when a mode's title is too wide for that.
             if (brt != null)
             {
+                // the browser belongs to the main window: it sits beside it, as tall as it, and no longer drags by itself
+                if (window != null) PluginChrome.FollowWindow(brt, window.GetComponent<RectTransform>(), 420f);
+                PoseWindowDrag bdrag = browserWindow.GetComponent<PoseWindowDrag>();
+                if (bdrag != null) bdrag.enabled = false;
                 PluginChrome.EnsureCloseX(brt, CloseBrowser, uiFont);
                 if (PluginChrome.HideOtherClose(brt, "Button_BoneClose") > 0 && close != null)
                 {
@@ -3287,7 +3292,12 @@ namespace PoseStudio
                 {
                     float left = list.anchoredPosition.x, top = -list.anchoredPosition.y;
                     PluginChrome.Stretch(list, left, top, brt.rect.width - left - list.sizeDelta.x, brt.rect.height - top - list.sizeDelta.y);
-                    browserFullH = brt.rect.height;
+                    ScrollRect lsr = list.GetComponent<ScrollRect>();
+                    if (lsr != null && lsr.viewport != null)
+                    {
+                        lsr.viewport.offsetMax = new Vector2(lsr.viewport.offsetMax.x - BAR_SLIM, lsr.viewport.offsetMax.y);   // room for the bar
+                        PluginChrome.AddScrollBar(lsr);
+                    }
                 }
             }
             PoseUtil.FastDropdownScroll(browserWindow, 40f);
@@ -3310,19 +3320,14 @@ namespace PoseStudio
             OpenBrowser("blend");
         }
 
-        float browserFullH;
-
         void OpenBrowser(string mode)
         {
             if (browserWindow == null) { SetStatus("browser unavailable (prefab missing)"); return; }
             browserMode = mode;
             if (mode != "bone" && mode != "blend") swapFor = null;
+            ClosePicker();                    // both sit beside the main window, so one at a time
+            CloseSwitchPicker();
             browserWindow.SetActive(true);
-            if (browserFullH > 0f)
-            {
-                try { PluginChrome.FitToCanvas(browserWindow.GetComponent<RectTransform>(), browserFullH, CAP_MARGIN); }
-                catch (Exception e) { Debug.LogWarning("[PoseStudio] browser height cap: " + e.Message); }
-            }
             browserWindow.transform.SetAsLastSibling();
             if (browserTitle != null)
             {

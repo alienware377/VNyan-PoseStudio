@@ -120,16 +120,7 @@ namespace PoseStudio
                 if (sc != null) sc.offsetMax = new Vector2(sc.offsetMax.x, sc.offsetMax.y - TREE_HEAD);
             }
             if (crt != null && HELP_WIDEN.TryGetValue(ctl.name, out widen)) crt.sizeDelta = new Vector2(crt.sizeDelta.x + widen, crt.sizeDelta.y);
-            if (ctl.name == "Grp_Prev" || ctl.name == "Grp_Next" || ctl.name == "Sw_Prev" || ctl.name == "Sw_Next")
-            {
-                // the small arrow buttons: the arrow moves left, out from under the chip in the corner
-                Text st = ctl.GetComponentInChildren<Text>(true);
-                if (st != null)
-                {
-                    st.alignment = TextAnchor.MiddleLeft;
-                    st.rectTransform.offsetMin = new Vector2(st.rectTransform.offsetMin.x + 5f, st.rectTransform.offsetMin.y);
-                }
-            }
+
             InputField f = ctl.GetComponent<InputField>();
             if (f == null) return;
             Text[] ts = { f.textComponent, f.placeholder as Text };
@@ -288,8 +279,50 @@ namespace PoseStudio
         // Above the control when there is room, else below it; then pulled inside the screen.
         // It never covers the control itself unless neither side has room. For a whole window or
         // list (chipOnly) it keeps next to the chip instead, and prefers the space below it.
+        // The shared rule: beside the window (right, else left) level with the control when that side is free of other
+        // plugin windows, else below the row, else above it. Returns false when it cannot decide (the old rule runs).
+        static bool HelpSpotBeside(RectTransform b, RectTransform ctl, RectTransform chip)
+        {
+            try
+            {
+                if (ctl == null) return false;
+                RectTransform root = null;
+                for (Transform t = ctl; t != null && root == null; t = t.parent)
+                    if (t.GetComponent<PoseWindowDrag>() != null || t.GetComponent<PluginChrome.SidePanelFollower>() != null) root = t as RectTransform;
+                if (root == null || root == ctl) return false;
+                Rect rr = root.rect;
+                Vector3[] cc = new Vector3[4];
+                ctl.GetWorldCorners(cc);
+                Vector3 a = root.InverseTransformPoint(cc[0]), z = root.InverseTransformPoint(cc[2]);
+                Vector3 cp = root.InverseTransformPoint(chip.position);
+                float ctlTop = rr.yMax - z.y, ctlBottom = rr.yMax - a.y, chipX = cp.x - rr.xMin;
+                if (ctl.GetComponent<Slider>() != null) { ctlTop -= 7f; ctlBottom += 7f; }
+                Vector2 spot = PluginChrome.BubbleSpot(root, ctlTop, ctlBottom, chipX, b.rect.width, b.rect.height);
+                b.pivot = new Vector2(0f, 1f);
+                Vector3 p = root.TransformPoint(new Vector3(rr.xMin + spot.x, rr.yMax + spot.y, 0f));
+                p.z = chip.position.z;
+                b.position = p;
+                return true;
+            }
+            catch (System.Exception) { return false; }
+        }
+
+        static void HelpKeepInside(RectTransform b, RectTransform canvasRt)
+        {
+            Rect cv = WorldRect(canvasRt);
+            float margin = 4f * b.lossyScale.x;
+            Rect pr = WorldRect(b);
+            float dx = 0f, dy = 0f;
+            if (pr.xMin < cv.xMin + margin) dx = cv.xMin + margin - pr.xMin;
+            else if (pr.xMax > cv.xMax - margin) dx = cv.xMax - margin - pr.xMax;
+            if (pr.yMin < cv.yMin + margin) dy = cv.yMin + margin - pr.yMin;
+            else if (pr.yMax > cv.yMax - margin) dy = cv.yMax - margin - pr.yMax;
+            b.position = b.position + new Vector3(dx, dy, 0f);
+        }
+
         static void HelpPlaceBubble(RectTransform b, RectTransform ctl, RectTransform chip, RectTransform canvasRt, bool chipOnly)
         {
+            if (!chipOnly && HelpSpotBeside(b, ctl, chip)) { HelpKeepInside(b, canvasRt); return; }
             Rect cv = WorldRect(canvasRt);
             Rect cr = WorldRect(ctl != null && !chipOnly ? ctl : chip);
             float s = b.lossyScale.x;

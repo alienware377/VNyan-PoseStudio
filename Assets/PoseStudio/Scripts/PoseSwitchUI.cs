@@ -89,14 +89,14 @@ namespace PoseStudio
             // Set  [<] [ name ] [>] [New] [Delete]
             MakeGrpLabel(content, "Sw_Lbl", "Set", x0, y, 46f, 26f, 12, TextAnchor.MiddleLeft, FontStyle.Normal);
             float x = x0 + 48f;
-            MakeGrpButton(content, "Sw_Prev", "<", x, y, 26f, 26f, OnSwPrev);
-            x += 26f + GAP;
-            float nameW = cw - 48f - 26f - 26f - 60f - 68f - 4f * GAP;
+            MakeGrpButton(content, "Sw_Prev", "<", x, y, 34f, 26f, OnSwPrev);
+            x += 34f + GAP;      // wide enough for its own ? chip
+            float nameW = cw - 48f - 34f - 34f - 60f - 68f - 4f * GAP;
             swNameField = MakeGrpInput(content, "Sw_Name", x, y, nameW, 26f, "no sets yet");
             swNameField.onEndEdit.AddListener(OnSwNameEdited);
             x += nameW + GAP;
-            MakeGrpButton(content, "Sw_Next", ">", x, y, 26f, 26f, OnSwNext);
-            x += 26f + GAP;
+            MakeGrpButton(content, "Sw_Next", ">", x, y, 34f, 26f, OnSwNext);
+            x += 34f + GAP;
             MakeGrpButton(content, "Sw_New", "New", x, y, 60f, 26f, OnSwNew);
             x += 60f + GAP;
             MakeGrpButton(content, "Sw_Delete", "Delete", x, y, 68f, 26f, OnSwDelete);
@@ -154,8 +154,8 @@ namespace PoseStudio
             swScroll = sc.GetComponent<RectTransform>();
             swContent = FillScroll(sc.GetComponent<ScrollRect>(), 2f, "Sw_Scrollbar");
 
-            PluginChrome.EnsureCloseX(swPicker.GetComponent<RectTransform>(), CloseSwitchPicker, uiFont);
             CapSidePanel(swPicker, 360f);
+            PluginChrome.EnsureCloseX(swPicker.GetComponent<RectTransform>(), CloseSwitchPicker, uiFont);
             swPicker.SetActive(false);
         }
 
@@ -239,6 +239,7 @@ namespace PoseStudio
         {
             if (swPicker == null) return;
             ClosePicker();
+            if (browserWindow != null) browserWindow.SetActive(false);
             swRuleItem = ruleFor;
             swSuggestMode = suggest;
             PlaceSwPicker();

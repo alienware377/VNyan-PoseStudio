@@ -13,11 +13,13 @@ namespace PoseStudio
     // follow the same cap.
     public partial class PoseStudioPlugin
     {
-        const float CAP_MARGIN = 24f;        // the canvas height minus this is the most a window may take
-        const float CAP_MIN = 260f;
+        const float CAP_MARGIN = 24f;        // a window never comes closer than this to the top and bottom of the screen
         const float BAR_SLIM = 10f;
+        const float GRIP_FREE = 12f;         // free room under the footer buttons for the resize grip
 
         PoseWinCap winCap;
+        // the shared height rule: about three quarters of the screen by default, or what the user dragged the grip to
+        readonly PluginChrome.CapOptions capOpts = new PluginChrome.CapOptions();
 
         // Runs once, after every row and the favourites bar exist, before the first height is set.
         void CapSetupWindow()
@@ -43,8 +45,15 @@ namespace PoseStudio
                 if (c == null || c == sv || c == favBarRt || !TopLeft(c) || -c.anchoredPosition.y < svBottom - 0.5f) continue;
                 c.anchorMin = new Vector2(0f, 0f);
                 c.anchorMax = new Vector2(0f, 0f);
-                c.anchoredPosition = new Vector2(c.anchoredPosition.x, c.anchoredPosition.y + h);
+                c.anchoredPosition = new Vector2(c.anchoredPosition.x, c.anchoredPosition.y + h + GRIP_FREE);
                 moved++;
+            }
+            // the Back up / Restore buttons are bottom anchored already: they move up as well
+            for (int i = 0; i < wrt.childCount; i++)
+            {
+                RectTransform c = wrt.GetChild(i) as RectTransform;
+                if (c == null || c.anchorMin != new Vector2(1f, 0f) || c.anchorMax != new Vector2(1f, 0f) || c.GetComponent<Button>() == null) continue;
+                c.anchoredPosition = new Vector2(c.anchoredPosition.x, c.anchoredPosition.y + GRIP_FREE);
             }
 
             // a slimmer bar
@@ -65,9 +74,11 @@ namespace PoseStudio
             winCap.win = wrt;
             winCap.sv = sv;
             winCap.scroll = sr;
-            winCap.foot = h - svBottom;
+            winCap.foot = h - svBottom + GRIP_FREE;
             winCap.listH = sv.sizeDelta.y;
+            winCap.opts = capOpts;
             winCap.Apply();
+            winCap.grip = PluginChrome.AddResizeGrip(wrt, capOpts, winCap.Apply);
             Debug.Log("[PoseStudio] window height cap on: " + moved + " footer row(s) stick to the bottom, list " + Mathf.RoundToInt(winCap.listH) + " px, shown " + Mathf.RoundToInt(wrt.rect.height));
         }
 
@@ -87,14 +98,18 @@ namespace PoseStudio
     {
         internal RectTransform win, sv;
         internal ScrollRect scroll;
-        internal float foot;         // room under the list (footer buttons)
-        internal float listH;        // the list's height when nothing is cut
+        internal float foot;         // room under the list (footer buttons and the grip's strip)
+        internal float listH;        // the list's shortest height
+        internal PluginChrome.CapOptions opts;
+        internal PluginChrome.ResizeGrip grip;
         Vector2 lastCanvas;
         bool warned;
 
+        // as tall as the rows need (never shorter than the list's own minimum)
         internal float Natural()
         {
-            return -sv.anchoredPosition.y + listH + foot;
+            float rows = scroll != null && scroll.content != null ? scroll.content.rect.height : 0f;
+            return -sv.anchoredPosition.y + Mathf.Max(listH, rows) + foot;
         }
 
         internal void Apply()
@@ -103,8 +118,10 @@ namespace PoseStudio
             {
                 if (win == null || sv == null) return;
                 RectTransform p = win.parent as RectTransform;
-                float cap = (p == null || p.rect.height < 50f) ? 100000f : Mathf.Max(260f, p.rect.height - 24f);
-                float vis = Mathf.Min(Natural(), cap);
+                float cap = PluginChrome.HeightLimit(win, opts);
+                // a height the user dragged the grip to is kept even when the rows are shorter
+                bool chosen = grip != null && grip.Chosen > 0f;
+                float vis = chosen ? cap : Mathf.Min(Natural(), cap);
                 PluginChrome.ResizeKeepTop(win, vis, true);
                 float svTop = -sv.anchoredPosition.y;
                 sv.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(80f, vis - svTop - foot));

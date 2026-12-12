@@ -255,14 +255,14 @@ namespace PoseStudio
             // Group  [<] [ name ] [>] [New] [Delete]
             MakeGrpLabel(content, "Grp_Lbl", "Group", x0, y, 46f, 26f, 12, TextAnchor.MiddleLeft, FontStyle.Normal);
             float x = x0 + 48f;
-            MakeGrpButton(content, "Grp_Prev", "<", x, y, 26f, 26f, OnGroupPrev);
-            x += 26f + GAP;
-            float nameW = cw - 48f - 26f - 26f - 60f - 68f - 4f * GAP;
+            MakeGrpButton(content, "Grp_Prev", "<", x, y, 34f, 26f, OnGroupPrev);
+            x += 34f + GAP;      // wide enough for its own ? chip
+            float nameW = cw - 48f - 34f - 34f - 60f - 68f - 4f * GAP;
             groupNameField = MakeGrpInput(content, "Grp_Name", x, y, nameW, 26f, "no groups yet");
             groupNameField.onEndEdit.AddListener(OnGroupNameEdited);
             x += nameW + GAP;
-            MakeGrpButton(content, "Grp_Next", ">", x, y, 26f, 26f, OnGroupNext);
-            x += 26f + GAP;
+            MakeGrpButton(content, "Grp_Next", ">", x, y, 34f, 26f, OnGroupNext);
+            x += 34f + GAP;
             MakeGrpButton(content, "Grp_New", "New", x, y, 60f, 26f, OnGroupNew);
             x += 60f + GAP;
             MakeGrpButton(content, "Grp_Delete", "Delete", x, y, 68f, 26f, OnGroupDelete);
@@ -327,8 +327,8 @@ namespace PoseStudio
             pickerContent = FillScroll(sr, 2f, "Grp_Scrollbar");
 
             // The shared X closes the picker too ("Done" stays as the confirm).
-            PluginChrome.EnsureCloseX(picker.GetComponent<RectTransform>(), ClosePicker, uiFont);
             CapSidePanel(picker, 360f);       // as tall as the window, never past the screen
+            PluginChrome.EnsureCloseX(picker.GetComponent<RectTransform>(), ClosePicker, uiFont);
             picker.SetActive(false);
         }
 
@@ -363,22 +363,8 @@ namespace PoseStudio
             sr.movementType = ScrollRect.MovementType.Clamped;
             sr.scrollSensitivity = 24f;
 
-            Scrollbar src = FindControl<Scrollbar>("Scrollbar_Vertical");
-            if (src != null)
-            {
-                GameObject sb = (GameObject)Instantiate(src.gameObject, srt, false);
-                sb.name = barName;
-                RectTransform brt = sb.GetComponent<RectTransform>();
-                brt.anchorMin = new Vector2(1f, 0f);
-                brt.anchorMax = new Vector2(1f, 1f);
-                brt.pivot = new Vector2(1f, 1f);
-                brt.sizeDelta = new Vector2(TREE_BAR_W, 0f);
-                brt.anchoredPosition = Vector2.zero;
-                Scrollbar s = sb.GetComponent<Scrollbar>();
-                s.onValueChanged = new Scrollbar.ScrollEvent();
-                sr.verticalScrollbar = s;
-                sr.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-            }
+            // the shared slim bar, in the strip the viewport leaves free at the right edge; it hides while everything fits
+            PluginChrome.AddScrollBar(sr);
             return crt;
         }
 
@@ -615,6 +601,7 @@ namespace PoseStudio
         {
             if (picker == null) return;
             CloseSwitchPicker();
+            if (browserWindow != null) browserWindow.SetActive(false);     // it sits on the same side
             PlacePicker();
             picker.SetActive(true);
             if (pickerFilter != null) pickerFilter.text = "";
