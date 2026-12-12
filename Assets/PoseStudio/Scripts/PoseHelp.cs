@@ -243,7 +243,7 @@ namespace PoseStudio
         {
             if (helpPopup != null)
             {
-                bool same = helpOwner == chip;
+                bool same = helpOwner == chip && helpPopup.activeInHierarchy;   // one hidden by another plugin counts as closed
                 HelpClose();
                 if (same) return;                 // pressing the same chip again closes it
             }
@@ -256,7 +256,7 @@ namespace PoseStudio
             if (cvr == null) return;
 
             float w = Mathf.Min(BUBBLE_W, Mathf.Max(120f, cvr.rect.width - 8f));
-            GameObject go = new GameObject("HelpBubble", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(PoseHelpBubble));
+            GameObject go = new GameObject("Help_Bubble", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(PoseHelpBubble));
             RectTransform rt = go.GetComponent<RectTransform>();
             rt.SetParent(holder, false);
             rt.anchorMin = new Vector2(0.5f, 0.5f); rt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -307,6 +307,12 @@ namespace PoseStudio
             helpIdleT = 0f;
             bool big = ctl.GetComponent<PoseWindowDrag>() != null || ctl.name == "Grp_Picker" || ctl.name == "Sw_Picker" || ctl.name == "Tree_Panel";
             HelpPlaceBubble(rt, ctl as RectTransform, (RectTransform)chip.transform, cvr, big);
+            // one "?" bubble at a time across the plugins: every other open one in the window layer closes
+            try { PluginChrome.CloseOtherBubbles(rt); }
+            catch (System.Exception e)
+            {
+                if (!helpTopWarned) { helpTopWarned = true; Debug.LogWarning("[PoseStudio] closing other help bubbles: " + e.Message); }
+            }
         }
 
         // Above the control when there is room, else below it; then pulled inside the screen.
@@ -511,7 +517,8 @@ namespace PoseStudio
         // Once a frame. With no bubble open this is one comparison.
         void HelpTick()
         {
-            if (helpPopup == null) return;
+            if (helpPopup == null) { helpOwner = null; return; }   // closed, or hidden by another plugin's bubble
+            if (!helpPopup.activeInHierarchy) { HelpClose(); return; }
             if (helpOwner == null || !helpOwner.gameObject.activeInHierarchy) { HelpClose(); return; }
             // a window pressed while the bubble is open comes to the front: the bubble stays above every window
             try
