@@ -103,10 +103,43 @@ namespace PoseStudio
             t.alignment = TextAnchor.MiddleCenter;
             t.raycastTarget = false;
             HelpPlace(rt, spot);
+            HelpClearArrow(rt, ctl);
             rt.SetAsLastSibling();
             HelpMakeRoom(ctl);
             return rt;
         }
+
+        // A dropdown keeps its arrow free: the chip sits just left of the arrow, and the shown text ends before the chip.
+        // Where the chip sits is worked out from the arrow itself, so it holds for every dropdown whatever its width.
+        static void HelpClearArrow(RectTransform chip, Transform ctl)
+        {
+            try
+            {
+                RectTransform crt = ctl as RectTransform;
+                Dropdown dd = ctl.GetComponent<Dropdown>();
+                if (crt == null || dd == null) return;
+                RectTransform arrow = ctl.Find("Arrow") as RectTransform;
+                if (arrow == null) return;
+                Vector3[] c = new Vector3[4];
+                arrow.GetWorldCorners(c);
+                float left = crt.InverseTransformPoint(c[0]).x - crt.rect.xMax;   // arrow's left edge, from the control's right edge
+                if (left > -6f || left < -80f) return;                              // not a sensible arrow: leave the chip where it is
+                float x = left - 3f;
+                chip.anchoredPosition = new Vector2(x, chip.anchoredPosition.y);
+                if (dd.captionText != null)
+                {
+                    RectTransform r = dd.captionText.rectTransform;
+                    float need = -x + CHIP + 3f;
+                    if (-r.offsetMax.x < need) r.offsetMax = new Vector2(-need, r.offsetMax.y);
+                }
+            }
+            catch (System.Exception e)
+            {
+                if (!helpArrowWarned) { helpArrowWarned = true; Debug.LogWarning("[PoseStudio] help chip beside a dropdown arrow: " + e.Message); }
+            }
+        }
+
+        static bool helpArrowWarned;
 
         // Room for the chip beside the control's own words: a typed text ends before it, and a
         // button that is too narrow for both gets a little wider.

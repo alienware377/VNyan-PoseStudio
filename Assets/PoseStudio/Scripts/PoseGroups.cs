@@ -563,7 +563,7 @@ namespace PoseStudio
             {
                 ClosePicker();
                 if (groupInfo != null)
-                    groupInfo.text = "No groups yet. New makes one: tick its poses, and it shows as a folder in the Item list.";
+                    groupInfo.text = "No groups yet. New makes one: tick its poses, and it shows in the Item list as a group you can open.";
                 return;
             }
             if (groupInfo != null)
