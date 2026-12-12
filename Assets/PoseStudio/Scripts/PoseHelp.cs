@@ -340,6 +340,22 @@ namespace PoseStudio
             catch (System.Exception) { return false; }
         }
 
+        // A window's own title chip: the shared rule with the window as the control, so the bubble opens beside the window
+        // (right, else left) and never over the window or its buttons. False leaves the old placement to run.
+        static bool HelpSpotWindow(RectTransform b, RectTransform window, RectTransform chip)
+        {
+            try
+            {
+                Vector3 tl;
+                if (window == null || !PluginChrome.BubblePlace(chip, window, window, b.rect.width, b.rect.height, out tl)) return false;
+                b.pivot = new Vector2(0f, 1f);
+                tl.z = chip.position.z;
+                b.position = tl;
+                return true;
+            }
+            catch (System.Exception) { return false; }
+        }
+
         static void HelpKeepInside(RectTransform b, RectTransform canvasRt)
         {
             Rect cv = WorldRect(canvasRt);
@@ -356,6 +372,7 @@ namespace PoseStudio
         static void HelpPlaceBubble(RectTransform b, RectTransform ctl, RectTransform chip, RectTransform canvasRt, bool chipOnly)
         {
             if (!chipOnly && HelpSpotBeside(b, ctl, chip)) { HelpKeepInside(b, canvasRt); return; }
+            if (chipOnly && ctl != null && ctl.GetComponent<PoseWindowDrag>() != null && HelpSpotWindow(b, ctl, chip)) { HelpKeepInside(b, canvasRt); return; }
             Rect cv = WorldRect(canvasRt);
             Rect cr = WorldRect(ctl != null && !chipOnly ? ctl : chip);
             float s = b.lossyScale.x;
