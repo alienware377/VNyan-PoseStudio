@@ -51,7 +51,8 @@ namespace PoseStudio
 
         // the floating window
         GameObject favMini;
-        RectTransform favMiniRt;
+        RectTransform favMiniRt, favViewRt, favContentRt;
+        PoseMiniScroll favMiniScroll;
         Text favMiniTitle, favMiniEmpty;
         readonly FavView favMiniView = new FavView();
         bool favMiniFailed;
@@ -301,6 +302,7 @@ namespace PoseStudio
             });
 
             Text t = MakeFillText(go.transform, "Text", it.name, 5f);
+            t.rectTransform.offsetMax = new Vector2(-(CHIP + 6f), 0f);      // clear of the ? chip
             t.alignment = TextAnchor.MiddleCenter;
             t.color = Color.white;
             t.fontSize = size;
@@ -312,6 +314,8 @@ namespace PoseStudio
 
             FavBtn fb = new FavBtn();
             fb.item = it; fb.btn = b; fb.img = img; fb.txt = t;
+            try { HelpAttach(go.transform, HelpSpot.TopRight); }
+            catch (Exception e) { FavWarn("chip", e); }
             return fb;
         }
 
@@ -364,6 +368,15 @@ namespace PoseStudio
             if (Mathf.Abs(d) < 0.01f) return;
             favBarExtra = extra;
             RectTransform wrt = window.GetComponent<RectTransform>();
+            if (winCap != null)
+            {
+                // the list sits under the bar, the footer stays at the bottom, the window is as tall as the screen allows
+                RectTransform sv = winCap.sv;
+                sv.anchoredPosition = new Vector2(sv.anchoredPosition.x, -(favBaseTop + extra));
+                winCap.Apply();
+                Debug.Log("[PoseStudio] favourites bar: " + favBarView.btns.Count + " button(s), window " + Mathf.RoundToInt(wrt.sizeDelta.y) + " px tall");
+                return;
+            }
             for (int i = 0; i < wrt.childCount; i++)
             {
                 RectTransform c = wrt.GetChild(i) as RectTransform;
@@ -400,7 +413,26 @@ namespace PoseStudio
                 TextAnchor.UpperLeft, FontStyle.Italic);
             favMiniEmpty.horizontalOverflow = HorizontalWrapMode.Wrap;
             favMiniEmpty.verticalOverflow = VerticalWrapMode.Truncate;
+
+            // the buttons sit in a masked area under the title, so a screen too short for them scrolls
+            GameObject vg = new GameObject("Fav_View", typeof(RectTransform), typeof(RectMask2D));
+            favViewRt = PlaceAt(vg, favMini.transform, 0f, FAV_MINI_HEAD, 200f, 40f);
+            GameObject cg = new GameObject("Fav_Content", typeof(RectTransform));
+            favContentRt = PlaceAt(cg, favViewRt, 0f, 0f, 200f, 40f);
+            GameObject bg2 = new GameObject("Fav_Scrollbar", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            RectTransform barRt = PlaceAt(bg2, favMini.transform, 0f, FAV_MINI_HEAD, 6f, 40f);
+            bg2.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.10f);
+            bg2.GetComponent<Image>().raycastTarget = false;
+            GameObject hg = new GameObject("Fav_Handle", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            RectTransform handleRt = PlaceAt(hg, barRt, 0f, 0f, 6f, 20f);
+            hg.GetComponent<Image>().color = new Color(0.78f, 0.82f, 0.9f, 0.55f);
+            hg.GetComponent<Image>().raycastTarget = false;
+            favMiniScroll = favMini.AddComponent<PoseMiniScroll>();
+            favMiniScroll.view = favViewRt; favMiniScroll.content = favContentRt; favMiniScroll.bar = barRt; favMiniScroll.handle = handleRt;
+            barRt.gameObject.SetActive(false);
             PluginChrome.EnsureCloseX(favMiniRt, delegate { SetFavMini(false); }, uiFont);
+            try { HelpWindowChip(favMini); }
+            catch (Exception e) { FavWarn("window chip", e); }
         }
 
         void FavSyncMini(bool force)
@@ -426,18 +458,25 @@ namespace PoseStudio
             int cols = n <= 4 ? Mathf.Max(1, n) : (n <= 6 ? 3 : 4);
             int rows = n == 0 ? 0 : (n + cols - 1) / cols;
             float w = Mathf.Max(190f, 2f * 8f + cols * FAV_MINI_BTN_W + (cols - 1) * FAV_GAP);
-            float h = FAV_MINI_HEAD + (n == 0 ? 44f : rows * (FAV_BTN_H + FAV_GAP) - FAV_GAP + 10f);
+            float body = n == 0 ? 44f : rows * (FAV_BTN_H + FAV_GAP) - FAV_GAP + 10f;      // the buttons' height
+            float h = FAV_MINI_HEAD + body;
+            // never taller than the screen: what does not fit scrolls
+            RectTransform cvr = favMiniRt.parent as RectTransform;
+            if (cvr != null && cvr.rect.height > 50f) h = Mathf.Min(h, Mathf.Max(FAV_MINI_HEAD + 60f, cvr.rect.height - CAP_MARGIN));
             favMiniRt.sizeDelta = new Vector2(w, h);          // the middle stays put, so the saved place still fits
             RectTransform tr = favMiniTitle.rectTransform;
-            tr.sizeDelta = new Vector2(w - 20f - (PluginChrome.XInset + PluginChrome.XSize + 4f), tr.sizeDelta.y);
+            tr.sizeDelta = new Vector2(w - 20f - (PluginChrome.XInset + PluginChrome.XSize + 4f) - HELP_HEAD, tr.sizeDelta.y);
             favMiniEmpty.gameObject.SetActive(n == 0);
             favMiniEmpty.rectTransform.sizeDelta = new Vector2(w - 20f, 36f);
+            favViewRt.sizeDelta = new Vector2(w, h - FAV_MINI_HEAD);
+            favContentRt.sizeDelta = new Vector2(w, body);
             for (int i = 0; i < n; i++)
             {
                 float x = 8f + (i % cols) * (FAV_MINI_BTN_W + FAV_GAP);
-                float y = FAV_MINI_HEAD + (i / cols) * (FAV_BTN_H + FAV_GAP);
-                favMiniView.btns.Add(FavMakeBtn(favMiniRt, items[i], x, y, FAV_MINI_BTN_W, FAV_BTN_H, 12));
+                float y = (i / cols) * (FAV_BTN_H + FAV_GAP);
+                favMiniView.btns.Add(FavMakeBtn(favContentRt, items[i], x, y, FAV_MINI_BTN_W, FAV_BTN_H, 12));
             }
+            if (favMiniScroll != null) favMiniScroll.SetSizes(h - FAV_MINI_HEAD, body, w);
             FavStates(favMiniView);
             PluginChrome.EnsureCloseX(favMiniRt, delegate { SetFavMini(false); }, uiFont);   // keeps the X on top of the buttons
         }

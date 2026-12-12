@@ -17,6 +17,19 @@ namespace PoseStudio
             new[] { "Button_Save", "Writes your items, folders and settings to the file. Until you press it, changes only live in this session (a safety copy is also kept)." },
             new[] { "Button_RestoreUnsaved", "Brings back the unsaved work that was kept safe before a reload, a change to the file on disk, or a restart. Press Save afterwards to keep it." },
 
+            new[] { "Btn_Backup", "Copies your saved Pose Studio settings into a backup folder, so you can go back to them later. Press Save first if you want your latest changes in the backup. Works together with: Restore (brings a backup back)." },
+            new[] { "Btn_Restore", "Lists your newest backups. Pick one and it replaces your Pose Studio settings the next time VNyan starts. Works together with: Back up (makes the backups). Back up your current settings first if you may want them again." },
+
+            // ----- the sections of the main window -----
+            new[] { "Hdr_Poses", "Your list of poses. Pick the pose to edit in the Item box, make a new one with + Toggle or + Animation, or remove the one shown. Everything below edits the pose shown here. Works together with: This pose (its name and switches)." },
+            new[] { "Hdr_Files", "Bring poses in and out: import a motion file as a new animation, fix the bone and shape names your model does not have, or share poses as a file. Nothing changes on your model until you switch a pose on. Works together with: Your poses (new items show up in the list)." },
+            new[] { "Hdr_Playback", "Buttons that act on all poses at once: stop every running animation, make animations take turns, or show a small floating window with your favourite poses. Works together with: This pose (its star puts a pose in the favourites)." },
+            new[] { "Hdr_ThisPose", "The basics of the pose shown in Your poses: its name, a star to make it a favourite, a hotkey, and the switches that turn it on, make it loop, or play it while tracking is lost. Works together with: How it plays (speed and fade)." },
+            new[] { "Hdr_HowPlays", "How the pose moves: let a blendshape decide how strong it is, pick the wave shape and speed of a loop, and the fade time when it turns on or off. Works together with: This pose (Animate on a loop must be on for the wave and speed to show)." },
+            new[] { "Hdr_Links", "Poses that start or follow each other: play another pose when this one turns off, switch this one on by itself when other poses are on, and mark the meshes (an outfit, say) it needs. Works together with: Only one at a time (sets of outfits)." },
+            new[] { "Fav_Btn", "A favourite pose. Press it to turn that pose on or off with its normal fade, the same as its hotkey. Green: the pose is on. Teal: another pose's rule has it on. Grey: a blendshape decides it, so the button does nothing. Works together with: the star in This pose (adds poses here)." },
+            new[] { "PoseStudioFavourites", "A small floating window with just your favourite pose buttons, so you can keep them on screen with the main window closed. Drag it by the title. Its X turns it off, the same as Favourites window: Off. Works together with: the star in This pose (adds poses here)." },
+
             // ----- the item list -----
             new[] { "Dropdown_Item", "The item you are editing. Press it to open your folder list, then click a pose to edit it. Right-click a pose in that list to turn it on or off without opening it." },
             new[] { "Tree_Panel", "Your folders and poses. Click a folder to open or shut it (the number is how many poses it holds). Click a pose to edit it, or right-click it to turn it on or off. Poses in no folder are listed at the bottom. The star at the end of a row adds that pose to your favourites. Click anywhere else to close the list." },
@@ -36,6 +49,8 @@ namespace PoseStudio
             // ----- groups -----
             new[] { "Hdr_Groups", "Folders for a long list. A pose can sit in several folders. Folders only tidy the list, they never change how a pose plays." },
             new[] { "Grp_Name", "The name of the current folder. Type a new name and press Enter. The arrows beside it step through your folders." },
+            new[] { "Grp_Prev", "Shows the previous folder. The name box, Pick poses and +/- this pose then work on that folder." },
+            new[] { "Grp_Next", "Shows the next folder. The name box, Pick poses and +/- this pose then work on that folder." },
             new[] { "Grp_New", "Makes a new empty folder and opens the pose picker so you can tick what goes in it." },
             new[] { "Grp_Delete", "Deletes the current folder. The poses inside it stay in your list." },
             new[] { "Grp_Pick", "Opens a side list where you tick the poses that belong in this folder." },
@@ -49,6 +64,8 @@ namespace PoseStudio
             // ----- only one at a time -----
             new[] { "Hdr_Switch", "Sets of poses where only one stays on, such as outfits or hair styles. Turning one on turns the others in its set off. Turning one off brings nothing back. A pose can be in several sets." },
             new[] { "Sw_Name", "The name of the current set. Type a new name and press Enter. The arrows beside it step through your sets." },
+            new[] { "Sw_Prev", "Shows the previous set. The name box, Pick poses and +/- this pose then work on that set." },
+            new[] { "Sw_Next", "Shows the next set. The name box, Pick poses and +/- this pose then work on that set." },
             new[] { "Sw_New", "Makes a new empty set and opens the pose picker so you can tick what belongs in it." },
             new[] { "Sw_Delete", "Deletes the current set. Its poses stay in your list and keep their on or off state. Press Save to keep this." },
             new[] { "Sw_Pick", "Opens a side list where you tick the poses that belong in this set. A star marks a pose that also moves bones or shapes: when it is switched off, all of that goes off with it." },

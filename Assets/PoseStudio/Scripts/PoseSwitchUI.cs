@@ -149,11 +149,13 @@ namespace PoseStudio
 
             GameObject sc = new GameObject("Sw_Scroll", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(ScrollRect));
             PlaceAt(sc, swPicker.transform, P, 100f, cw, height - 100f - P);
+            PluginChrome.Stretch(sc.GetComponent<RectTransform>(), P, 100f, P, P);
             sc.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.25f);
             swScroll = sc.GetComponent<RectTransform>();
             swContent = FillScroll(sc.GetComponent<ScrollRect>(), 2f, "Sw_Scrollbar");
 
             PluginChrome.EnsureCloseX(swPicker.GetComponent<RectTransform>(), CloseSwitchPicker, uiFont);
+            CapSidePanel(swPicker, 360f);
             swPicker.SetActive(false);
         }
 
@@ -289,8 +291,7 @@ namespace PoseStudio
 
             // The suggestions have no search box, so the list starts higher.
             float top = swSuggestMode ? 36f : 100f;
-            swScroll.anchoredPosition = new Vector2(swScroll.anchoredPosition.x, -top);
-            swScroll.sizeDelta = new Vector2(swScroll.sizeDelta.x, swPickerH - top - 12f);
+            PluginChrome.Stretch(swScroll, 12f, top, 12f, 12f);
             swTools.SetActive(!swSuggestMode);
         }
 

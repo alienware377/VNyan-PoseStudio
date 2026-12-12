@@ -321,12 +321,14 @@ namespace PoseStudio
 
             GameObject sc = new GameObject("Grp_Scroll", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(ScrollRect));
             PlaceAt(sc, picker.transform, P, y, cw, height - y - P);
+            PluginChrome.Stretch(sc.GetComponent<RectTransform>(), P, y, P, P);      // follows the panel's height
             sc.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.25f);
             ScrollRect sr = sc.GetComponent<ScrollRect>();
             pickerContent = FillScroll(sr, 2f, "Grp_Scrollbar");
 
             // The shared X closes the picker too ("Done" stays as the confirm).
             PluginChrome.EnsureCloseX(picker.GetComponent<RectTransform>(), ClosePicker, uiFont);
+            CapSidePanel(picker, 360f);       // as tall as the window, never past the screen
             picker.SetActive(false);
         }
 

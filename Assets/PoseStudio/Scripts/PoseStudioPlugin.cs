@@ -255,6 +255,8 @@ namespace PoseStudio
             InstallPostLate();
 
             Debug.Log("[PoseStudio] initialized. Config: " + configPath);
+            try { LogHelpUnused(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] help check failed: " + e.Message); }
             CheckSafetyCopy();
         }
 
@@ -534,6 +536,8 @@ namespace PoseStudio
 
             try { FavSetupBar(); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] favourites bar failed: " + e); }
+            try { CapSetupWindow(); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] window height cap failed: " + e); }
             try { StyleAfter(); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] window style failed: " + e); }
 
@@ -603,13 +607,76 @@ namespace PoseStudio
             public bool open;
             public string baseText = "";
             public UiSection parent;      // a fold inside another one (Fix axes inside Transform)
+            public bool openFirst;        // starts open until the user shuts it (then the file remembers)
         }
+
+        // Headings made at runtime over rows that used to have none, so every row of the window sits
+        // in a fold-out: { object name, title, first row, open at first start }. A heading goes just
+        // above its first row; the rows from there down to the next heading belong to it.
+        static readonly string[][] NEW_HEADS =
+        {
+            new[] { "Hdr_Poses",     "Your poses",              "Lbl_Item",          "1" },
+            new[] { "Hdr_Files",     "Import and export",       "Button_ImportAnim", "0" },
+            new[] { "Hdr_Playback",  "Playback and favourites", "Button_StopAll",    "0" },
+            new[] { "Hdr_ThisPose",  "This pose",               "Lbl_Name",          "1" },
+            new[] { "Hdr_HowPlays",  "How it plays",            "Toggle_Trigger",    "0" },
+            new[] { "Hdr_Links",     "Linked poses",            "Lbl_OffPlay",       "0" },
+        };
+        const string FOLD_FILE = "posestudio.sections.txt";
+        PluginChrome.FoldMemory foldMem;
 
         readonly List<UiSection> sections = new List<UiSection>();
         RectTransform sectionContent;
         float sectionContentH;
 
         static string Marker(bool open) { return open ? "[-] " : "[+] "; }
+
+        // Puts the NEW_HEADS headings into the list: everything from a heading's first row down moves
+        // under it, the way the other blocks were made (see SetupGroupsUI).
+        void InsertHeadings(RectTransform content)
+        {
+            Text like = FindControl<Text>("Hdr_Groups");
+            if (like == null) like = FindControl<Text>("Hdr_Bone");
+            if (like == null || content == null) return;
+            const float INSERT = 24f + HEAD_GAP;
+            for (int h = 0; h < NEW_HEADS.Length; h++)
+            {
+                if (FindControl<Text>(NEW_HEADS[h][0]) != null) continue;
+                RectTransform first = FindControl<RectTransform>(NEW_HEADS[h][2]);
+                if (first == null || first.parent != content || !TopLeft(first))
+                {
+                    Debug.LogWarning("[PoseStudio] section '" + NEW_HEADS[h][1] + "' skipped: its first row (" + NEW_HEADS[h][2] + ") is not there");
+                    continue;
+                }
+                float d = -first.anchoredPosition.y;
+                for (int i = 0; i < content.childCount; i++)
+                {
+                    RectTransform r = content.GetChild(i) as RectTransform;
+                    if (r != null && -r.anchoredPosition.y >= d - 0.5f)       // the bare end markers sit 1 px above their rows and stay there
+                        r.anchoredPosition = new Vector2(r.anchoredPosition.x, r.anchoredPosition.y - INSERT);
+                }
+                content.sizeDelta = new Vector2(content.sizeDelta.x, content.sizeDelta.y + INSERT);
+                Text nh = (Text)Instantiate(like, content);
+                nh.name = NEW_HEADS[h][0];
+                nh.text = NEW_HEADS[h][1];
+                RectTransform hr = nh.rectTransform;
+                hr.anchoredPosition = new Vector2(like.rectTransform.anchoredPosition.x, -(d + HEAD_GAP));
+                hr.gameObject.SetActive(true);
+            }
+        }
+
+        static bool IsNewHead(string objName)
+        {
+            for (int i = 0; i < NEW_HEADS.Length; i++) if (NEW_HEADS[i][0] == objName) return true;
+            return false;
+        }
+
+        static bool NewHeadOpenFirst(string label)
+        {
+            for (int i = 0; i < NEW_HEADS.Length; i++)
+                if (NEW_HEADS[i][0] == "Hdr_" + label) return NEW_HEADS[i][3] == "1";
+            return false;
+        }
 
         void BuildSections()
         {
@@ -619,7 +686,13 @@ namespace PoseStudio
             if (first == null || first.transform.parent == null) return;
             Transform content = first.transform.parent;
             sectionContent = content as RectTransform;
+            try { InsertHeadings(sectionContent); }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] new section headings failed: " + e.Message); }
+            // where the Important meshes rows start, read from the rows themselves: the style pass moved rows after the
+            // number was noted, which pulled the row above them up into the one above that when a toggle hides them
+            if (impRows.Count > 0 && impRows[0] != null) impTop = -impRows[0].anchoredPosition.y - 2f;
             if (sectionContent != null) sectionContentH = sectionContent.sizeDelta.y;
+            if (foldMem == null) foldMem = new PluginChrome.FoldMemory(FOLD_FILE);
 
             List<RectTransform> kids = new List<RectTransform>();
             for (int i = 0; i < content.childCount; i++)
@@ -632,6 +705,7 @@ namespace PoseStudio
             { return b.anchoredPosition.y.CompareTo(a.anchoredPosition.y); });
 
             UiSection cur = null;
+            UiSection mine = null;          // the last heading made here: the bare markers after it sit inside it
             for (int i = 0; i < kids.Count; i++)
             {
                 RectTransform rt = kids[i];
@@ -641,6 +715,8 @@ namespace PoseStudio
                     cur.label = rt.name.Substring(4);
                     cur.hdr = rt.GetComponent<Text>();
                     cur.hdrY = rt.anchoredPosition.y;
+                    if (cur.hdr != null) { mine = IsNewHead(rt.name) ? cur : null; cur.openFirst = NewHeadOpenFirst(cur.label); }
+                    else cur.parent = mine;
                     if (cur.label == "FixAxes")
                         for (int s = sections.Count - 1; s >= 0; s--)
                             if (sections[s].label == "Bone") { cur.parent = sections[s]; break; }
@@ -665,6 +741,7 @@ namespace PoseStudio
                 if (sec.hdr == null) { sec.open = true; continue; }   // a bare marker: plain rows, always shown
 
                 UiSection captured = sec;
+                sec.open = foldMem.Get(sec.label, sec.openFirst);     // closed unless the user left it open
                 Button btn = sec.hdr.gameObject.GetComponent<Button>();
                 if (btn == null) btn = sec.hdr.gameObject.AddComponent<Button>();
                 btn.transition = Selectable.Transition.None;
@@ -683,20 +760,61 @@ namespace PoseStudio
             sec.open = !sec.open;
             if (sec.hdr != null) sec.hdr.text = Marker(sec.open) + sec.baseText;
             RelayoutSections();
+            try
+            {
+                if (foldMem != null && sec.hdr != null) foldMem.Set(sec.label, sec.open);   // a tiny side file, never the settings
+                if (sec.open) ShowSection(sec);
+            }
+            catch (Exception e) { Debug.LogWarning("[PoseStudio] section click: " + e.Message); }
         }
+
+        // A section that was just opened scrolls into view: its heading at the top when it is low
+        // down, and at least its first rows when it is near the bottom of what shows.
+        void ShowSection(UiSection sec)
+        {
+            ScrollRect sr = FindControl<ScrollRect>("ScrollView");
+            if (sr == null || sec.hdr == null || sr.content == null || sr.viewport == null) return;
+            float top = -sec.hdr.rectTransform.anchoredPosition.y;
+            float bottom = top + Mathf.Min(sec.height + HEAD_GAP, 190f);
+            float view = sr.viewport.rect.height;
+            float cur = sr.content.anchoredPosition.y;
+            float want = cur;
+            if (top < cur) want = Mathf.Max(0f, top - 4f);
+            else if (bottom > cur + view) want = Mathf.Min(bottom - view + 4f, top - 4f);
+            float max = Mathf.Max(0f, sr.content.rect.height - view);
+            want = Mathf.Clamp(want, 0f, max);
+            if (Mathf.Abs(want - cur) > 0.5f) sr.content.anchoredPosition = new Vector2(sr.content.anchoredPosition.x, want);
+        }
+
+        const float CLOSED_STEP = 34f;      // heading to heading while the section between them is shut
 
         void RelayoutSections()
         {
             float shift = 0f;
+            int forceIdx = -1;
+            float forceShift = 0f;
             for (int i = 0; i < sections.Count; i++)
             {
                 UiSection sec = sections[i];
+                if (i == forceIdx) shift = forceShift;     // the heading after a shut section: always the same distance below it
                 bool parentShut = sec.parent != null && !sec.parent.open;
                 if (sec.hdr != null && sec.hdr.gameObject.activeSelf == parentShut) sec.hdr.gameObject.SetActive(!parentShut);
                 if (sec.hdr != null)
                 {
                     RectTransform h = sec.hdr.rectTransform;
                     h.anchoredPosition = new Vector2(h.anchoredPosition.x, sec.hdrY + shift + (impHidden && sec.hdrY < -impTop - 0.5f ? impH : 0f));
+                    if (!sec.open && !parentShut)
+                    {
+                        for (int j = i + 1; j < sections.Count; j++)
+                        {
+                            UiSection nx = sections[j];
+                            if (nx.hdr == null || (nx.parent != null && !nx.parent.open)) continue;
+                            float nextImp = impHidden && nx.hdrY < -impTop - 0.5f ? impH : 0f;
+                            forceIdx = j;
+                            forceShift = (h.anchoredPosition.y - CLOSED_STEP) - nx.hdrY - nextImp;
+                            break;
+                        }
+                    }
                 }
                 bool impHere = false;
                 for (int r = 0; r < sec.rows.Count; r++)
@@ -3161,6 +3279,17 @@ namespace PoseStudio
                 }
             }
 
+            // the list follows the window's height, and the window is never taller than the screen (OpenBrowser)
+            if (brt != null)
+            {
+                RectTransform list = FindIn<RectTransform>(browserWindow, "BoneScrollView");
+                if (list != null && list.parent == brt && TopLeft(list))
+                {
+                    float left = list.anchoredPosition.x, top = -list.anchoredPosition.y;
+                    PluginChrome.Stretch(list, left, top, brt.rect.width - left - list.sizeDelta.x, brt.rect.height - top - list.sizeDelta.y);
+                    browserFullH = brt.rect.height;
+                }
+            }
             PoseUtil.FastDropdownScroll(browserWindow, 40f);
             try { StyleExtra(browserWindow); }
             catch (Exception e) { Debug.LogWarning("[PoseStudio] browser style failed: " + e); }
@@ -3181,12 +3310,19 @@ namespace PoseStudio
             OpenBrowser("blend");
         }
 
+        float browserFullH;
+
         void OpenBrowser(string mode)
         {
             if (browserWindow == null) { SetStatus("browser unavailable (prefab missing)"); return; }
             browserMode = mode;
             if (mode != "bone" && mode != "blend") swapFor = null;
             browserWindow.SetActive(true);
+            if (browserFullH > 0f)
+            {
+                try { PluginChrome.FitToCanvas(browserWindow.GetComponent<RectTransform>(), browserFullH, CAP_MARGIN); }
+                catch (Exception e) { Debug.LogWarning("[PoseStudio] browser height cap: " + e.Message); }
+            }
             browserWindow.transform.SetAsLastSibling();
             if (browserTitle != null)
             {

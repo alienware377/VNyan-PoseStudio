@@ -52,8 +52,41 @@ namespace PoseStudio
                 if (swPickTitle != null)
                     swPickTitle.rectTransform.sizeDelta = new Vector2(swPickTitle.rectTransform.sizeDelta.x - HELP_HEAD, swPickTitle.rectTransform.sizeDelta.y);
             }
-            if (helpMissing.Count > 0)
-                Debug.LogWarning("[PoseStudio] no help text yet for: " + string.Join(", ", helpMissing.ToArray()));
+            LogHelpMissing();
+        }
+
+        // Texts in the table that no control used. Some are looked up by mode (the browser, the pickers) or belong to rows
+        // that only exist while a list is open, so those are left out.
+        // Keys of rows that only exist while a list or window is open (or are made on first use), and words that
+        // are looked up by mode rather than by a control's name.
+        static bool HelpMadeLater(string k)
+        {
+            string[] pre = { "Browser_", "Sw_Picker_", "Miss_", "Export_", "Act_", "Mmd_", "PoseStudioTimeline", "OpenMaterialStudio", "Tree_MenuToggle",
+                "Button_UpdateAvailable", "Button_RestoreUnsaved", "Prop_Info" };
+            for (int i = 0; i < pre.Length; i++) if (k.StartsWith(pre[i])) return true;
+            return false;
+        }
+
+        void LogHelpUnused()
+        {
+            List<string> unused = new List<string>();
+            for (int i = 0; i < PoseHelpTexts.TABLE.Length; i++)
+            {
+                string k = PoseHelpTexts.TABLE[i][0];
+                if (HelpMadeLater(k)) continue;
+                if (k.EndsWith("*")) { string pre = k.Substring(0, k.Length - 1); bool any = false; foreach (string n in helpChipped) if (n.StartsWith(pre)) { any = true; break; } if (any) continue; }
+                else if (helpChipped.Contains(k)) continue;
+                unused.Add(k);
+            }
+            Debug.Log("[PoseStudio] tip keys with no control: " + (unused.Count == 0 ? "(none)" : string.Join(", ", unused.ToArray())));
+        }
+
+        // The startup line the window rules ask for: every control has its "?" text.
+        void LogHelpMissing()
+        {
+            string list = helpMissing.Count == 0 ? "(none)" : string.Join(", ", helpMissing.ToArray());
+            if (helpMissing.Count == 0) Debug.Log("[PoseStudio] no explanation: " + list);
+            else Debug.LogWarning("[PoseStudio] no explanation: " + list);
         }
 
         // Colours, lights and chips for a window or panel (any root).

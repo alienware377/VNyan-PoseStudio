@@ -27,7 +27,7 @@ namespace PoseStudio
         static readonly HashSet<string> HELP_NO = new HashSet<string>
         {
             "Button_CloseX", "Button_Close", "Button_BoneClose", "Button_TLClose",
-            "Tree_Opener", "Btn_TrigFold", "Grp_Prev", "Grp_Next", "Sw_Prev", "Sw_Next", "Fav_Btn", "Fav_Star"
+            "Tree_Opener", "Btn_TrigFold", "Fav_Star"
         };
 
         // buttons a little too narrow for their words and a chip: made this much wider (to the right)
@@ -35,6 +35,7 @@ namespace PoseStudio
 
         static PoseStudioPlugin helpHost;
         readonly List<string> helpMissing = new List<string>();
+        readonly HashSet<string> helpChipped = new HashSet<string>();
         GameObject helpPopup;
         PoseHelpChip helpOwner;
         float helpIdleT;
@@ -81,6 +82,8 @@ namespace PoseStudio
         {
             if (ctl == null) return null;
             Transform old = ctl.Find(HELP_CHIP);
+            string cn = ctl.name.EndsWith("(Clone)") ? ctl.name.Substring(0, ctl.name.Length - 7) : ctl.name;
+            helpChipped.Add(cn);
             if (old != null) return old as RectTransform;
             GameObject go = new GameObject(HELP_CHIP, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(PoseHelpChip));
             RectTransform rt = go.GetComponent<RectTransform>();
@@ -117,6 +120,16 @@ namespace PoseStudio
                 if (sc != null) sc.offsetMax = new Vector2(sc.offsetMax.x, sc.offsetMax.y - TREE_HEAD);
             }
             if (crt != null && HELP_WIDEN.TryGetValue(ctl.name, out widen)) crt.sizeDelta = new Vector2(crt.sizeDelta.x + widen, crt.sizeDelta.y);
+            if (ctl.name == "Grp_Prev" || ctl.name == "Grp_Next" || ctl.name == "Sw_Prev" || ctl.name == "Sw_Next")
+            {
+                // the small arrow buttons: the arrow moves left, out from under the chip in the corner
+                Text st = ctl.GetComponentInChildren<Text>(true);
+                if (st != null)
+                {
+                    st.alignment = TextAnchor.MiddleLeft;
+                    st.rectTransform.offsetMin = new Vector2(st.rectTransform.offsetMin.x + 5f, st.rectTransform.offsetMin.y);
+                }
+            }
             InputField f = ctl.GetComponent<InputField>();
             if (f == null) return;
             Text[] ts = { f.textComponent, f.placeholder as Text };
