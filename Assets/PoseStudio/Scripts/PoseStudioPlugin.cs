@@ -292,7 +292,9 @@ namespace PoseStudio
             }
             restoredWhileDisabled = false;
 
-            float dt = Mathf.Min(Time.deltaTime, 1f / 30f);
+            // Only a real hitch is clamped. The old 1/30 s cap slowed every animation down
+            // whenever VNyan ran near or below 30 fps, since each frame lost the time above it.
+            float dt = Mathf.Min(Time.deltaTime, 0.25f);
             if (dt <= 0f) return;
             UpdateIdle();          // sample tracked head BEFORE we pose; auto start/stop idle anim
             FollowTick();          // what was switched off may start its follow-up
