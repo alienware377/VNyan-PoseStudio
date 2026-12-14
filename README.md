@@ -146,6 +146,9 @@ right-click it to turn it on or off without opening it. See [Folders and sets](#
 - **Only one at a time** makes sets of poses, such as outfits or hair styles, where turning one on
   turns the others in its set off. **Suggest sets (outfits)...** proposes sets from poses that hide
   mostly the same meshes; nothing changes until you pick one.
+  With **Switching one off brings back the one it replaced** ticked (the default), turning off
+  the pose that is on puts back the one it switched off, so an outfit never ends up with every
+  garment showing. Untick it for sets where having none on is fine.
 
 ### Linking items
 

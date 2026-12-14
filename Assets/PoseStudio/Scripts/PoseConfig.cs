@@ -402,6 +402,7 @@ namespace PoseStudio
         public bool RuleMultiplies() { return onWithMode != null && onWithMode.Trim().ToLowerInvariant() == "product"; }
 
         [JsonIgnore] public int seenActive;                 // 0 not seen yet, 1 off, 2 on
+        [JsonIgnore] public List<PoseItem> swReplaced;      // what it switched off in a set that goes back
         [JsonIgnore] public bool endedByItself;
         [JsonIgnore] public int impFrame;                   // the frame its important meshes were last handled
         [JsonIgnore] public PoseItem followOf;              // the item whose switching off started this one

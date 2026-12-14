@@ -15,6 +15,7 @@ namespace PoseStudio
         bool swUiReady;
         InputField swNameField;
         Text swInfo;
+        Button swGoBackBtn;
         GameObject swPicker, swTools;
         Text swPickTitle;
         InputField swFilter;
@@ -70,7 +71,7 @@ namespace PoseStudio
             float top = (groupsEnd != null && groupsEnd.parent == content)
                 ? -groupsEnd.anchoredPosition.y + 1f
                 : -above.anchoredPosition.y + above.sizeDelta.y + 4f;
-            const float BLOCK = 24f + 32f + 30f + 32f + 44f + 6f;
+            const float BLOCK = 24f + 32f + 30f + 30f + 32f + 44f + 6f;
 
             for (int i = 0; i < content.childCount; i++)
             {
@@ -105,6 +106,9 @@ namespace PoseStudio
             float b2 = (cw - GAP) / 2f;
             MakeGrpButton(content, "Sw_Pick", "Pick poses...", x0, y, b2, 26f, OnSwPickClicked);
             MakeGrpButton(content, "Sw_AddThis", "+/- this pose", x0 + b2 + GAP, y, b2, 26f, OnSwToggleThis);
+            y += 30f;
+
+            swGoBackBtn = MakeGrpButton(content, "Sw_GoBack", "", x0, y, cw, 26f, OnSwGoBack);
             y += 30f;
 
             MakeGrpButton(content, "Sw_Suggest", "Suggest sets (outfits)...", x0, y, cw, 26f, OnSwSuggestClicked);
@@ -181,6 +185,17 @@ namespace PoseStudio
             if (SwitchSets().Count == 0) CloseSwitchPicker();
             RefreshSwitchUI();
             SetStatus("deleted set '" + s.name + "' (its poses stay as they are). Save to keep this change");
+        }
+
+        void OnSwGoBack()
+        {
+            PoseSwitchSet s = ActiveSwitchSet();
+            if (s == null) return;
+            s.goBack = !s.goBack;
+            RefreshSwitchUI();
+            SetStatus(s.goBack
+                ? "'" + s.name + "': switching a pose off brings back the one it replaced. Save to keep."
+                : "'" + s.name + "': switching a pose off leaves none of the set on. Save to keep.");
         }
 
         void OnSwPrev() { StepSwitchSet(-1); }
@@ -473,6 +488,14 @@ namespace PoseStudio
                 swNameField.interactable = s != null;
             }
             suppressCallbacks = was;
+
+            if (swGoBackBtn != null)
+            {
+                swGoBackBtn.interactable = s != null;
+                Text gt = swGoBackBtn.GetComponentInChildren<Text>(true);
+                if (gt != null)
+                    gt.text = (s != null && s.goBack ? "[x]  " : "[  ]  ") + "Switching one off brings back the one it replaced";
+            }
 
             if (swInfo != null)
             {

@@ -70,6 +70,7 @@ namespace PoseStudio
             new[] { "Sw_Delete", "Deletes the current set. Its poses stay in your list and keep their on or off state. Press Save to keep this." },
             new[] { "Sw_Pick", "Opens a side list where you tick the poses that belong in this set. A star marks a pose that also moves bones or shapes: when it is switched off, all of that goes off with it." },
             new[] { "Sw_AddThis", "Puts the pose shown in the window into this set, or takes it out if it is already there." },
+            new[] { "Sw_GoBack", "When ticked, switching off the pose that is on brings back the one it replaced, so an outfit set never ends with nothing on. Turn off a sub-outfit and the outfit you had before comes back. Untick it for sets where none on is fine, like extra hair pieces." },
             new[] { "Sw_Suggest", "Looks for outfits: several poses that each hide mostly the same meshes. It only proposes. Nothing changes until you click one, and you can still edit the set afterwards." },
             new[] { "Sw_Picker", "Tick the poses that belong in the current set. Only one of them stays on at a time. A star marks a pose that also moves bones or shapes, and (on) marks one that is on now. Changes show at once; press Save in the main window to keep them." },
             new[] { "Sw_Picker_suggest", "Suggested sets. Click one to make it a set, then tidy it in the picker that opens. Nothing is kept until you press Save in the main window." },

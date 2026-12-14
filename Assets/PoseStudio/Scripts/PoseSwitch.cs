@@ -12,6 +12,10 @@ namespace PoseStudio
     {
         public string name = "only one";
         public List<string> members = new List<string>();
+        // Switching the pose that is on off brings back the one it replaced, so an outfit set
+        // never ends up with nothing on. Only written to the file when turned off.
+        public bool goBack = true;
+        public bool ShouldSerializegoBack() { return !goBack; }
     }
 
     // The switching itself: finds what a pose that was just turned on has to turn off, and keeps
@@ -108,6 +112,7 @@ namespace PoseStudio
         List<PoseItem> SwitchOthers(PoseItem it)
         {
             List<PoseItem> off = SwitchPartners(it);
+            RememberReplaced(it, off);
             // One animation at a time: the other animations hand over to this one. They do not
             // start their own When off, play items, this one is taking over.
             List<PoseItem> anims = OneAnimPartners(it, off);
@@ -125,6 +130,65 @@ namespace PoseStudio
             }
             ImportantOthers(it, off);
             return off;
+        }
+
+        // ========================= going back =========================
+
+        // Whether a and b share a set that brings back the replaced pose.
+        bool SwGoBackTogether(PoseItem a, PoseItem b)
+        {
+            if (a == null || b == null || config == null || config.switchSets == null) return false;
+            List<PoseSwitchSet> sets = SwitchSets();
+            for (int s = 0; s < sets.Count; s++)
+                if (sets[s].goBack && SwIndexIn(sets[s], a.name) >= 0 && SwIndexIn(sets[s], b.name) >= 0) return true;
+            return false;
+        }
+
+        // `it` came on and switched `off` off: those are what it goes back to later.
+        void RememberReplaced(PoseItem it, List<PoseItem> off)
+        {
+            List<PoseItem> back = null;
+            for (int i = 0; i < off.Count; i++)
+            {
+                if (!SwGoBackTogether(it, off[i])) continue;
+                if (back == null) back = new List<PoseItem>();
+                back.Add(off[i]);
+            }
+            if (back != null) it.swReplaced = back;
+        }
+
+        // `it` was switched off, by any route, and nothing of its sets came on instead: the
+        // poses it replaced come back. Returns what came back.
+        List<PoseItem> GoBackFrom(PoseItem it)
+        {
+            List<PoseItem> was = it.swReplaced;
+            List<PoseItem> back = new List<PoseItem>();
+            if (was == null || config == null || config.items == null || SwFollows(it)) return back;
+            // Something of its sets is on: it was switched off by that one, which has the say.
+            // It keeps its own history, so going back later can reach past it.
+            if (SwitchPartners(it).Count > 0) return back;
+            it.swReplaced = null;
+            for (int i = 0; i < was.Count; i++)
+            {
+                PoseItem p = was[i];
+                if (p == null || p.active || !config.items.Contains(p) || SwFollows(p) || !SwGoBackTogether(it, p)) continue;
+                if (SwitchPartners(p).Count > 0) continue;
+                p.active = true;
+                p.seenActive = 2;
+                // Going back must not bounce forward again when this one is switched off.
+                if (p.swReplaced != null) p.swReplaced.Remove(it);
+                SwSync(p);
+                ImportantTurnedOn(p);
+                back.Add(p);
+            }
+            if (back.Count > 0)
+            {
+                List<PoseItem> outs = new List<PoseItem>();
+                outs.Add(it);
+                for (int i = 0; i < back.Count; i++) applier.BeginSwap(back[i], outs);
+                RefreshSwitchUI();
+            }
+            return back;
         }
 
         // Same as SwitchOthers, plus the status line.
