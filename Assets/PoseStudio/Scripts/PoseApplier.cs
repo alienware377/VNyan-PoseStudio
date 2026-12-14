@@ -1607,7 +1607,10 @@ namespace PoseStudio
 
         public void ApplyLateScale()
         {
-            if (lateBlendFallback) ApplyLateBlends();
+            // Written here as well as after every LateUpdate: soft-body plugins read the mesh in their own
+            // LateUpdate (later in the order than this one), and a shape that VNyan resets every frame
+            // (one tied to a VRM expression) would otherwise reach them at its reset value.
+            ApplyLateBlends();
             for (int gi = 0; gi < boneGroups.Count; gi++)
             {
                 BoneGroup g = boneGroups[gi];
