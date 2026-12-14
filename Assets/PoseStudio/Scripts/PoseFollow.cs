@@ -84,7 +84,7 @@ namespace PoseStudio
             it.followSwitched = null;
             it.followOf = null;
 
-            if (!SwFollows(it) && StartFollowUp(it, chain, turnedOn)) { it.swReplaced = null; return; }
+            if (!SwFollows(it) && StartFollowUp(it, chain, turnedOn)) { it.replaced = null; return; }
             List<PoseItem> back = GoBackFrom(it);
             if (back.Count > 0) { SetStatus("'" + it.name + "' is off, back to " + SwNames(back)); return; }
 

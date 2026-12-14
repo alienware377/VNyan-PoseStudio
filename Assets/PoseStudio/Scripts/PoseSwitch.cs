@@ -147,36 +147,36 @@ namespace PoseStudio
         // `it` came on and switched `off` off: those are what it goes back to later.
         void RememberReplaced(PoseItem it, List<PoseItem> off)
         {
-            List<PoseItem> back = null;
+            List<string> back = null;
             for (int i = 0; i < off.Count; i++)
             {
-                if (!SwGoBackTogether(it, off[i])) continue;
-                if (back == null) back = new List<PoseItem>();
-                back.Add(off[i]);
+                if (!SwGoBackTogether(it, off[i]) || string.IsNullOrEmpty(off[i].name)) continue;
+                if (back == null) back = new List<string>();
+                if (!back.Contains(off[i].name)) back.Add(off[i].name);
             }
-            if (back != null) it.swReplaced = back;
+            if (back != null) it.replaced = back;
         }
 
         // `it` was switched off, by any route, and nothing of its sets came on instead: the
         // poses it replaced come back. Returns what came back.
         List<PoseItem> GoBackFrom(PoseItem it)
         {
-            List<PoseItem> was = it.swReplaced;
+            List<string> was = it.replaced;
             List<PoseItem> back = new List<PoseItem>();
             if (was == null || config == null || config.items == null || SwFollows(it)) return back;
             // Something of its sets is on: it was switched off by that one, which has the say.
             // It keeps its own history, so going back later can reach past it.
             if (SwitchPartners(it).Count > 0) return back;
-            it.swReplaced = null;
+            it.replaced = null;
             for (int i = 0; i < was.Count; i++)
             {
-                PoseItem p = was[i];
-                if (p == null || p.active || !config.items.Contains(p) || SwFollows(p) || !SwGoBackTogether(it, p)) continue;
+                PoseItem p = SwItemNamed(was[i]);
+                if (p == null || p == it || p.active || SwFollows(p) || !SwGoBackTogether(it, p)) continue;
                 if (SwitchPartners(p).Count > 0) continue;
                 p.active = true;
                 p.seenActive = 2;
                 // Going back must not bounce forward again when this one is switched off.
-                if (p.swReplaced != null) p.swReplaced.Remove(it);
+                if (p.replaced != null) p.replaced.Remove(it.name);
                 SwSync(p);
                 ImportantTurnedOn(p);
                 back.Add(p);
@@ -189,6 +189,14 @@ namespace PoseStudio
                 RefreshSwitchUI();
             }
             return back;
+        }
+
+        PoseItem SwItemNamed(string name)
+        {
+            if (string.IsNullOrEmpty(name) || config == null || config.items == null) return null;
+            for (int i = 0; i < config.items.Count; i++)
+                if (config.items[i] != null && config.items[i].name == name) return config.items[i];
+            return null;
         }
 
         // Same as SwitchOthers, plus the status line.
@@ -255,6 +263,13 @@ namespace PoseStudio
         {
             if (config == null || config.switchSets == null || was == now || string.IsNullOrEmpty(now)) return;
             bool keepOld = HasItemNamed(was);
+            if (!keepOld && config.items != null)
+                for (int i = 0; i < config.items.Count; i++)
+                {
+                    List<string> r = config.items[i] != null ? config.items[i].replaced : null;
+                    if (r == null) continue;
+                    for (int k = 0; k < r.Count; k++) if (r[k] == was) r[k] = now;
+                }
             for (int s = 0; s < config.switchSets.Count; s++)
             {
                 PoseSwitchSet set = config.switchSets[s];
